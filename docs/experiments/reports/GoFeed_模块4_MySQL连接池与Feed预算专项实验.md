@@ -1,6 +1,15 @@
-# GoFeed 模块 4 · MySQL 连接池与 Feed SQL 预算决策报告
+# MySQL 连接池与 Feed 查询预算专项实验
 
-## 现状检查
+| 项目 | 记录 |
+| --- | --- |
+| 日期 | 2026-11-20 至 21 |
+| 代码版本 | `9a45572` 的隔离对照构建 |
+| 范围 | 连接池、并发预算、Redis 停机、MySQL 表锁、大关注规模 |
+| 类型与结论 | 实验支持 16/8 连接池和收窄回源保护范围。各对照组按原始配置解读。 |
+
+## 1. 环境与输入
+
+### 现状检查
 
 实验基准为 `9a455729d47b025840f25db21916b4c2fb23daef`，分支 `feat/feed-read-reliability`。开始时已有审计文档、Compose 配置、压缩包和 `tools/` 未跟踪，全部原样保留。实验构建从 Git 提交提取到临时目录，正式代码和提交保持现状。
 
@@ -10,7 +19,9 @@
 - Feed 当前额度按单条 SQL 获取。执行上限 8，额外等待上限 8，入场等待至多 20 ms。等待或查询使用请求 Context，查询入场后从请求派生 250 ms 期限。拿到额度后以 `defer` 释放，缓存与卡片组装在额度之外。总时延可以超过 250 ms，因为同一请求可能依次进行 Redis、认证和多条 SQL。禁用预算的实验版本保持相同 SQL Context 和 250 ms 期限。在仅连接池限流方案中，等待连接也消耗该查询期限。
 - API 启动后发生 Redis 故障时，Latest 回到 MySQL 分页，Following 在 Pipeline 失败时走完整 MySQL 关注查询。Pipeline 使用 50 ms 子 Context，运行时 go-redis 开启套接字阶段的 Context 期限。候选不足时的补齐查询与 Pipeline 错误后的完整回源分开计数。启动阶段 Redis 健康检查失败而禁用缓存属于另一种路径，本轮故障实验从已连接 Redis 的运行中进程注入。
 
-## 实验口径
+## 2. 方法与步骤
+
+### 实验口径
 
 工具链为 Go 1.24.5、MySQL 8.0.46、Redis 7.4.11、k6 2.4.0 和 Docker 29.8.1。本机可见 32 个逻辑 CPU，实验 MySQL 的 `max_connections` 为 151。复用模块 6 的 MySQL 小档合成数据、请求模型和采集方式。连接池对照及正常负载使用同一账号（50 位关注作者）。故障请求另使用同一克隆中 64 个合成账号，每个账号 50 条关注边、三个不同的 Following 游标和一个不同的 Latest 游标，256 个请求条件覆盖 236 个不同的十视频集合。小档和大关注诊断使用新建 Schema 及独占 Redis 实例中的不同逻辑 DB。实验 Redis 开启 AOF，以便真实停机后恢复同一份种子索引。每轮新开 API 进程，预热并核对完整十条视频 ID。混合压测额外核对 Profile 的数值。按组轮换执行顺序，每组合三轮，原始记录单独保留。
 
@@ -20,9 +31,11 @@
 
 有效 RPS 按通过响应契约的完成数除以每轮设定的负载窗口，包含宽限期内完成的在途请求，成功分位数仍由通过校验的请求计算。少数 k6 汇总的运行时长与固定发压窗口不同，例如 12 秒内发出的 241 个 Profile 请求被报告为 22.65 RPS，故保留 k6 原始速率并统一重算正式表中的 RPS。全请求分位数独立记录。SQL 数量由 MySQL prepared execute 计数获取，包含认证与 Profile 时按所有 HTTP 请求计。Feed 包装执行次数另计。连接创建取 MySQL `Connections`，包括少量相同的采集连接。客户端实际执行上下文及连接池全字段、服务端进程列表样本、SQL 计时、MDL 等待、k6/API/MySQL CPU、API RSS 及累计分配保留在逐轮数据。CPU 百分比以一逻辑核为 100%。服务端峰值来自约 220 ms 采样。主要数据取三轮中位数，取峰值的字段会单独标注。表中时间单位为毫秒，RSS 和分配列使用 KiB。固定 VU 无思考时间，快速 503 会使同一 VU 更快开始下一次请求，解读时优先用成功吞吐、成功延迟和成功率。
 
-复现材料、实验专用源码补丁和完整逐轮数据位于 [本轮实验目录](../data/feed-read-reliability/read-budget-lab-20261120T1455Z/)。
+复现材料、实验专用源码补丁和完整逐轮数据位于 [本轮实验目录](../../../data/feed-read-reliability/read-budget-lab-20261120T1455Z/)。
 
-## 连接池 A / B / C
+## 3. 结果与证据
+
+### 连接池 A / B / C
 
 A 使用 Go 默认值，B 为 16 Open / 8 Idle，C 为 32 Open / 16 Idle，三组都保持原始 8/8/20 ms 预算和未配置的连接寿命。Following 10 VU 时，A 每轮中位数关闭 10,023 个空闲连接、新建 10,030 个 MySQL 连接。B/C 的空闲关闭中位数均为 0，新建分别为 13/12。B 对比 A，成功吞吐由 801 升至 989 RPS，成功 P95 由 18.41 降至 11.70 ms。B/C 在这一档的成功吞吐和延迟接近。
 
@@ -30,7 +43,7 @@ Following 32 VU 时，B/C 分别成功 425/429 RPS，503 为 85.30%/85.27%，两
 
 后续统一使用 B。选择规则要求 C 在至少两个 Following 并发档同时达到超过 B 的 8% 成功吞吐优势及成功 P95 无回退。本轮 C 在 10、32、64 VU 相对 B 的成功 RPS 约为 −1.2%、+1.1%、+1.2%。匿名 Latest 接近零 SQL，各池均接近满成功率。部分轮次有极少量数据库回源，逐轮计数保留。
 
-### HTTP 与成功吞吐
+#### HTTP 与成功吞吐
 
 | 场景 | 组 | 作者 | VU | 轮数 | P50 | P95 | P99 | 成功 P95 | 成功 P99 | 成功 RPS | 失败率 | 500 | 503 | 其他错误 | SQL / 请求 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -50,7 +63,7 @@ Following 32 VU 时，B/C 分别成功 425/429 RPS，503 为 85.30%/85.27%，两
 | Popularity | B | — | 32 | 3 | 7.49 | 12.01 | 14.71 | 12.82 | 15.63 | 2,618.50 | 41.28% | 0.00% | 41.28% | 0.00% | 0.59 |
 | Popularity | C | — | 32 | 3 | 7.50 | 12.01 | 14.62 | 12.82 | 15.36 | 2,620.35 | 41.08% | 0.00% | 41.08% | 0.00% | 0.59 |
 
-### 连接池与 MySQL
+#### 连接池与 MySQL
 
 | 场景 | 组 | 作者 | VU | 轮数 | MaxOpen | Open 峰值 | InUse 峰值 | Idle 峰值 | WaitCount | Wait ms | IdleClosed | MySQL 新连接 | 数据库连接峰值 | 活动 SQL 峰值 | SQL ms / 请求 | MDL ms | MySQL CPU | API CPU | k6 CPU |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -72,11 +85,11 @@ Following 32 VU 时，B/C 分别成功 425/429 RPS，503 为 85.30%/85.27%，两
 
 连接池寿命关闭和空闲时间关闭的观测值见逐轮 CSV，对照阶段两者均为 0。MySQL 活动与连接峰值按实验 Schema 从采样取最大值，服务器全局结束时计数保留在原始 JSON。
 
-## Feed Semaphore S1 / S2 / S3
+### Feed Semaphore S1 / S2 / S3
 
 S1 使用 16/8 和原始额度。S2 使用相同的 16/8，查询保留 250 ms deadline。S3 池缩至 8/8，查询同样保留 250 ms deadline。S2/S3 通过临时构建绕过额度，HTTP 与 SQL 路径其余行为一致。
 
-### 正常暖缓存
+#### 正常暖缓存
 
 Following 10 VU 下，三组都是约 1,100 成功 RPS，整页响应校验均通过。32 VU 时 S1 有 85.05% 503，S2、S3 三轮均通过校验，且成功吞吐分别达到约 1,527 和 1,233 RPS。64 VU 时 S1 成功约 103 RPS，S2 和 S3 分别约 1,629 和 1,347 RPS。S1 的 64 VU 成功 P95 为 49.60 ms，低于 S2 的 63.11 ms，但只服务了约 1.65% 的尝试。S3 的成功 P95 为 89.30 ms，共用 8 个连接的等待成本已经可见。S1 在 32 VU 没有 Go 池等待，足以将该档的早期拒绝定位到 Feed 额度。
 
@@ -114,7 +127,7 @@ Latest 暖缓存各组均接近零 SQL，64 VU 成功 P95 为 9.34–9.78 ms。�
 | Popularity | S2 | — | 64 | 3 | 15.00 | 31.90 | 44.10 | 31.90 | 44.10 | 3,722.40 | 0.00% | 0.00% | 0.00% | 0.00% | 1.00 | 16 | 262,879.75 |
 | Popularity | S3 | — | 64 | 3 | 15.86 | 48.13 | 71.53 | 48.13 | 71.53 | 3,138.50 | 0.00% | 0.00% | 0.00% | 0.00% | 1.00 | 8 | 448,684.21 |
 
-### 真停 Redis 与 MySQL 表锁
+#### 真停 Redis 与 MySQL 表锁
 
 真停 Redis 后的流量按每 VU 的多个游标交替请求。10 VU 三组约 48 成功 RPS，成功 P95 约 268 ms。64 VU 下，S1/S2/S3 约 269/304/300 成功 RPS，成功 P95 约 276/279/286 ms。S1 在途 Feed 查询峰值为 8，MySQL 采样活动峰值为 7，对应的 S2 值为 52 和 14。S2 的在途计数包含等待连接的调用。S1 仍然有观测到共享池的 16 个连接全在用，JWT 兜底等 SQL 在 Feed 限额之外。S3 把池硬限在 8 个连接，64 VU 池等待次数中位数为 1,310 次，S2 为 302 次。该故障注入中大量时间由 Redis 访问期限及认证回退占用，所以成功吞吐差距远小于暖缓存。
 
@@ -137,7 +150,7 @@ Latest 暖缓存各组均接近零 SQL，64 VU 成功 P95 为 9.34–9.78 ms。�
 | lock | S2 | — | 32 | 3 | 435.50 | 58.48 | 257.88 | 269.89 | 303.82 | 4.67% | 4.67% | 0.00% | 128 | 0.98 | 16 | 84 | 84 | 84 | 164 | 80 | 19,261.11 | 63,834.46 | 427.82 |
 | lock | S3 | — | 32 | 3 | 437.00 | 57.78 | 257.86 | 269.64 | 304.21 | 4.65% | 4.65% | 0.00% | 128 | 0.97 | 8 | 41 | 41 | 41 | 43 | 221 | 29,196.67 | 32,015.31 | 507.33 |
 
-### Feed 与非 Feed 混合流量
+#### Feed 与非 Feed 混合流量
 
 Profile 在六个组合均达到 100% 响应契约通过，压测端没有丢迭代。Redis 正常时 S1/S2/S3 的 Profile P95 分别为 36.15/88.83/147.27 ms，Feed 分别约 100/1,469/1,150 成功 RPS。S1 明显减小 Profile 的尾延迟，代价是 98.07% Feed 503。S3 同时落后于 S2 的 Feed 吞吐及 Profile 响应时间。本轮热点负载显示共享池容量 8 容易将 Feed 和 Profile 都放进等待队列。
 
@@ -152,7 +165,7 @@ Redis 停机时，Feed 成功 RPS 分别约 292/306/305。S1/S2 的 Profile P95 
 | mixed_fault | S2 | — | 64 | 3 | 305.67 | 270.42 | 0.00% | 100.00% | 20.08 | 0 | 9.48 | 24.87 | 9.48 | 16 | 460 | 1,825.11 |
 | mixed_fault | S3 | — | 64 | 3 | 304.50 | 269.21 | 0.00% | 100.00% | 20.08 | 0 | 12.52 | 32.20 | 12.52 | 8 | 1,611 | 5,672.88 |
 
-## 大关注列表的 50 ms Pipeline
+### 大关注列表的 50 ms Pipeline
 
 独立 Schema 中每位作者有 3 条视频，三档关注量为 500、5,000、10,000。三档都用单个读者账户压相同第一页，S1 保持 16/8 连接池和原始额度。Pipeline 成功回包条数包含各作者 Outbox 与读者 Inbox 候选，归并只取本页需要的数量。回源列计 Pipeline 失败后发起完整 MySQL Following 查询的路径次数。
 
@@ -169,9 +182,9 @@ SQL 总数仍约 3 条/请求，因为完整回源替代了候选核验的查询
 | scale | S1 | 10000 | 1 | 3 | 24.75 | 589 | 0 | 0.00% | 30,011.00 | 0 | 0.00% | 0 | 3.00 | 38.56 | 40.50 | 29.45 | 0.00% | 67.9% | 7.6% | 2.1% | 38,216 | 8,391.71 |
 | scale | S1 | 10000 | 10 | 3 | 50.70 | 0 | 1,670 | 100.00% | 0.00 | 1,670 | 100.00% | 0 | 3.00 | 143.46 | 148.48 | 83.40 | 0.06% | 234.8% | 177.8% | 6.0% | 101,592 | 6,268.01 |
 
-## 执行额度、等待与范围复测
+### 执行额度、等待与范围复测
 
-### 额度和等待
+#### 额度和等待
 
 保持同一个 16/8 池和 250 ms SQL 期限，每组只改一项。Wait0 去掉等待队列，Wait4 将等待额度减至 4，Wait5ms 将最长等待缩至 5 ms，Exec12 将执行额度增至 12。每组在 32 VU 下分别真停 Redis，并复测同样的表锁，均为三轮。
 
@@ -192,7 +205,7 @@ SQL 总数仍约 3 条/请求，因为完整回源替代了候选核验的查询
 | lock | Wait4 | — | 32 | 3 | 436.33 | 57.83 | 301.54 | 1.25% | 17.22% | 365 | 187 | 4,172.23 | 40 | 48 | 8 | 0.00 |
 | lock | Wait5ms | — | 32 | 3 | 434.50 | 58.15 | 301.16 | 1.23% | 17.78% | 87 | 490 | 2,928.17 | 40 | 47 | 8 | 0.00 |
 
-### 收窄保护范围
+#### 收窄保护范围
 
 FallbackOnly 保持 16/8 连接池、250 ms SQL 期限及 8/8/20 ms。临时变体保留 Latest、Following、Popularity 的整页回源、时间线重建及实体回源额度，让常态关系读取、候选核验和点赞状态等查询只经过共享池。测试流量覆盖 Following 和 Profile。变体还绕开了 LikesCount、Tag 与 Popularity 的部分常态 SQL，本节流量未覆盖这些入口，范围结论仅用于 Following。
 
@@ -207,7 +220,9 @@ FallbackOnly 保持 16/8 连接池、250 ms SQL 期限及 8/8/20 ms。临时变�
 | mixed_fault | FallbackOnly | — | 64 | 3 | 300.33 | 267.55 | 2.14% | 100.00% | 8.80 | 11.69 | 16 | 125.82 |
 | mixed_fault | S1 | — | 64 | 3 | 296.08 | 267.08 | 3.27% | 100.00% | 8.74 | 11.24 | 9 | 134.22 |
 
-## 建议与待决策项
+## 4. 限制与复现
+
+### 建议与待决策项
 
 1. **API 连接池优先选 16 Open / 8 Idle。** 以 Following 10 VU 为例，默认池每 20 秒创建约一万条连接，16/8 降至 13，成功 P95 从 18.41 降至 11.70 ms。32/16 没有稳定的附加吞吐收益，8/8 在混合流量下有更严重的共享池等待。本轮未改变连接寿命和空闲连接最大存活时间。上述连接预算以单 API 进程计，API 副本数和 Worker 的独立连接池另计。
 2. **保留对回源和重建 SQL 的 Semaphore，优先审查收窄 Following 的常态 SQL 范围。** 匿名 Latest 表锁下，S1 的 SQL 超时计数为 40，对比 S2 和 S3 的 128。同一限额覆盖 Following 暖路径时，32/64 VU 出现约 85%/98% 的 503。若优先保障暖路径，FallbackOnly 是本轮支持的折中候选。若 Profile 暖缓存 P95 需保持 S1 的水平，应先决策是否接受约 49 ms 的尾延迟增量。范围实验证据覆盖 Following，其他 Feed 入口仍需按各自 SQL 风险判断。
@@ -216,11 +231,11 @@ FallbackOnly 保持 16/8 连接池、250 ms SQL 期限及 8/8/20 ms。临时变�
 
 本轮保持正式代码和 HEAD 原样。没有 Commit 或 Push。主矩阵 198 轮，补充矩阵 42 轮，共 240 轮。单进程合成数据、固定并发和单一非 Feed 接口限制了外推范围。表锁用于定位过载行为，锁释放后的细粒度恢复曲线没有单独采集。所有 Profile 结果和各轮 Feed 契约错误保存在逐轮数据中。
 
-## 数据复核与复现
+### 数据复核与复现
 
-- [逐轮 CSV](../data/feed-read-reliability/read-budget-lab-20261120T1455Z/summary-rounds.csv) 与 [轮次核验](../data/feed-read-reliability/read-budget-lab-20261120T1455Z/verification.txt)
-- [逐轮 k6、MySQL、Go 池快照和日志](../data/feed-read-reliability/read-budget-lab-20261120T1455Z/rounds/)
-- [临时构建补丁](../data/feed-read-reliability/read-budget-lab-20261120T1455Z/experiment.patch)、[构建校验值](../data/feed-read-reliability/read-budget-lab-20261120T1455Z/resume-binaries.sha256) 和 [范围变体构建脚本](../data/feed-read-reliability/read-budget-lab-20261120T1455Z/prepare_tuning.py)
-- [主矩阵](../data/feed-read-reliability/read-budget-lab-20261120T1455Z/run.py)、[补充矩阵](../data/feed-read-reliability/read-budget-lab-20261120T1455Z/tune.py)、[合成数据脚本](../data/feed-read-reliability/read-budget-lab-20261120T1455Z/fixtures.py) 和 [k6 请求及响应校验](../data/feed-read-reliability/read-budget-lab-20261120T1455Z/plan.js)
+- [逐轮 CSV](../../../data/feed-read-reliability/read-budget-lab-20261120T1455Z/summary-rounds.csv) 与 [轮次核验](../../../data/feed-read-reliability/read-budget-lab-20261120T1455Z/verification.txt)
+- [逐轮 k6、MySQL、Go 池快照和日志](../../../data/feed-read-reliability/read-budget-lab-20261120T1455Z/rounds/)
+- [临时构建补丁](../../../data/feed-read-reliability/read-budget-lab-20261120T1455Z/experiment.patch)、[构建校验值](../../../data/feed-read-reliability/read-budget-lab-20261120T1455Z/resume-binaries.sha256) 和 [范围变体构建脚本](../../../data/feed-read-reliability/read-budget-lab-20261120T1455Z/prepare_tuning.py)
+- [主矩阵](../../../data/feed-read-reliability/read-budget-lab-20261120T1455Z/run.py)、[补充矩阵](../../../data/feed-read-reliability/read-budget-lab-20261120T1455Z/tune.py)、[合成数据脚本](../../../data/feed-read-reliability/read-budget-lab-20261120T1455Z/fixtures.py) 和 [k6 请求及响应校验](../../../data/feed-read-reliability/read-budget-lab-20261120T1455Z/plan.js)
 
 复现时从基准提交导出 backend 到临时目录，对导出内容应用补丁，再用同版本 Go 构建。重新准备合成数据时使用新的隔离 Schema、独立 Redis 实例和新的结果目录。合成数据脚本会拒绝覆盖同名 Schema。运行主矩阵及补充矩阵后用 `verify_rounds.py` 检查完整性，用 `summary.py` 和 `tables.py` 生成逐轮及中位数数据。

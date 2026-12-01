@@ -1,6 +1,38 @@
-# GoFeed 实验复核与复现材料
+# 性能实验证据索引
 
-验收解释、指标和简历取舍见[最终报告](../GoFeed_三亮点最终简历证据验收.md)。
+[返回文档首页](../README.md) · [实验报告索引](../experiments/README.md)
+
+这里保存实验报告用到的逐轮数据、日志、构建记录和复现脚本。从下表找到对应的报告，再打开数据核对。跨实验的结论见[实验总验收与已知边界](../experiments/reports/GoFeed_实验总验收与已知边界.md)。
+
+## 按问题查证据
+
+| 要核对的问题 | 先看报告 | 再看数据 |
+| --- | --- | --- |
+| 点赞 Worker 改造前后，每条命令的 SQL 开销差多少？ | [点赞性能与方案对照](../experiments/reports/GoFeed_点赞性能与方案对照.md) | [S0～S3 的 36 轮数据](historical/like-worker-rounds.csv) |
+| A2 批量标记与 S3 正式版分别如何验收？ | [可靠点赞落地与验收](../experiments/reports/GoFeed_可靠点赞落地与验收.md) | [A2 配对结果](historical/like-a2.json) · [S3 回归结果](historical/like-s3-acceptance.json) |
+| Push、Pull 和 Hybrid 的分发成本差多少？ | [混合分发设计与验收](../experiments/reports/GoFeed_关注流混合分发设计与验收.md) · [实验总验收](../experiments/reports/GoFeed_实验总验收与已知边界.md) | [单事件分发成本 CSV](../../test/following-hybrid-cost.csv) · [混合策略逐轮数据](measured/hybrid-rounds.csv) · [轮次台账](measured/hybrid-attempts.csv) |
+| 跳过空 Outbox 能省多少读取开销？ | [读取诊断报告](../experiments/reports/GoFeed_Hybrid_Push读取收益诊断报告.md) | [12 轮结果](hybrid-push-diagnostic/measured/rounds.csv) · [SQL 核验](hybrid-push-diagnostic/measured/sql-verification.log) · [性能采样](hybrid-push-diagnostic/profiles/) |
+| 小作者 Push 增加的写成本，读侧能补回来吗？ | [小作者 Push/Pull 对照报告](../experiments/reports/GoFeed_小V_PushPull直接对照实验.md) | [写入逐轮结果](small-v-direct/measured/write-rounds.csv) · [读取逐轮结果](small-v-direct/measured/read-rounds.csv) |
+| Latest 和 Following 改造前后怎么比？ | [Feed 读取改造与验收](../experiments/reports/GoFeed_Feed读取改造与验收.md) | [历史 k6 记录](historical/)，按 `module6-compare-*` 的 `before`、`after` 和轮次查看 |
+| Redis 故障、回源与数据库连接池怎么验证？ | [MySQL 连接池与 Feed 查询预算](../experiments/reports/GoFeed_模块4_MySQL连接池与Feed预算专项实验.md) | [连接池与预算逐轮数据](historical/read-budget-selected-rounds.csv) · [关注规模逐轮结果](measured/following-scale-rounds.csv) |
+| 关注流满页漏视频是怎么复现的？ | [实验总验收中的分页边界](../experiments/reports/GoFeed_实验总验收与已知边界.md#c-大关注规模与分页边界) | [严格分页断言原始输出](measured/full-index-coverage.txt) · [回归状态](measured/regression-status.tsv) |
+
+## 怎么读这些文件
+
+- **CSV、TSV** 用于核对逐轮指标。先看报告中的版本、时长、单位和纳入规则，再比较数字。`attempts.csv` 记录执行过的尝试，参与统计的有效轮次以各报告为准。
+- **k6 JSON、日志和构建记录** 用于核对请求统计、故障过程、测试断言和被测版本。`before` 指对应专项改造前的构建。[项目初始基线](../experiments/baseline/GoFeed原项目性能基线报告.md)另有独立报告。
+- **pprof** 用于定位 CPU 时间和内存分配。采样文件与阅读命令见[空 Outbox 诊断复现](hybrid-push-diagnostic/README.md)。
+- **脚本与校验清单** 用于复现和确认完整性。公用脚本位于 [workloads/](workloads/)，专项运行器的用法见[空 Outbox 诊断复现](hybrid-push-diagnostic/README.md)和[小作者对照复现](small-v-direct/README.md)。
+
+## 校验文件完整性
+
+在仓库根目录执行以下命令即可校验文件，无需运行实验。
+
+```bash
+sha256sum -c docs/perf-evidence/SHA256SUMS
+sha256sum -c docs/perf-evidence/hybrid-push-diagnostic/SHA256SUMS
+sha256sum -c docs/perf-evidence/small-v-direct/SHA256SUMS
+```
 
 ## 本次可复现的实验
 
@@ -35,7 +67,7 @@ python3 docs/perf-evidence/workloads/extract-rounds.py scale /tmp/gofeed-scale.l
 
 | 证据 | 原始位置与版本 | 这里保留的材料 |
 | --- | --- | --- |
-| Following Phase B 分发成本 | `7e04db9b7bd0f6415dc59cb3cf782bf01d014982`，公开树中已有 14 行测量 | [公开 CSV](../../test/following-hybrid-cost.csv)、[环境和种子](../following-hybrid-phase-b.md) |
+| Following Phase B 分发成本 | `7e04db9b7bd0f6415dc59cb3cf782bf01d014982`，公开树中已有 14 行测量 | [公开 CSV](../../test/following-hybrid-cost.csv)、[环境和种子](../experiments/reports/GoFeed_关注流混合分发设计与验收.md#发布链路) |
 | 点赞 Worker 矩阵 | `data/perf/worker-lock-and-partition-summary.json` 和同目录的 `worker-*/1/` 归档，基线 `484b7a42b25dc27cd1ea038bbb499c28cd9a0bed` | [36 行逐轮数据](historical/like-worker-rounds.csv)，每行的 `source_round` 对应本地原始目录 |
 | 正式 S3 / A2-1 | `data/perf/s3-acceptance/`、`data/perf/a2-acceptance/`，正式提交分别为 `c07498f145679798911ed3d32840cf057742ee73` 与 `e90f3c0665f2b9061a14a8029dd02928d14d0d2f` | [S3 汇总](historical/like-s3-acceptance.json)、[单热点输入校验](historical/like-s3-single-input.json)、[离线对账](historical/like-s3-single-reconciliation.json)、[A2 配对数据](historical/like-a2.json)与[点赞 k6 脚本](workloads/like-http.js) |
 | 模块 6 历史首屏与故障对照 | `data/feed-read-reliability/module6/`，`c628b0f` 与 `25ea6b5` 的同等仪表临时构建 | [模块 6 k6 脚本](workloads/feed-module6.js)与 [Latest、Following、故障场景的逐轮 k6 JSON](historical/) |

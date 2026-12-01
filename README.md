@@ -1,177 +1,104 @@
-# feedsystem_video_go
+# GoFeed
 
-基于 Go + Vue 3 的短视频 Feed 系统，含账号、视频、点赞、评论、关注、Feed 流、私信、通知，支持 Redis 缓存、RabbitMQ 异步 Worker、分片上传、SSE 实时推送、Docker Compose 部署。
+GoFeed 是一个基于 Go 和 Vue 3 的短视频应用。用户可以浏览视频流、发布作品、关注创作者，并通过点赞、评论和私信互动。
 
-## 更完整的视频 Feed 流系统项目
+## 主要功能
 
-[LeoninCS/GCFeed](https://github.com/LeoninCS/GCFeed) 是更为全面完整的视频 Feed 流系统项目，覆盖更丰富的业务能力与工程实践。
+- **视频浏览** · 沉浸式播放，支持最新流、关注流、点赞榜、热榜和按话题浏览。
+- **作品发布** · 视频和封面上传、分片上传与断点续传、作品管理。
+- **账号与社交** · 注册登录、个人主页、关注与粉丝列表、点赞、评论和私信。
+- **通知** · 后端提供评论、提及和关注通知，以及通知列表、未读统计和 SSE 接口。
 
-## 功能
+## 快速启动
 
-| 模块 | 功能 |
-|------|------|
-| 账号 | 注册、登录、Refresh Token、改名、改密、登出、头像上传、个人简介、主页统计 |
-| 视频 | 普通上传、5MB 分片上传、断点续传、封面上传、发布、作者作品、详情缓存、#话题标签 |
-| 点赞 | Request ID 幂等受理、MySQL Command Outbox、四分区微批落库、Revision 状态机、是否已赞与已赞列表 |
-| 评论 | 发布、删除、列表、@username 提及通知、MySQL 同步事务、提交后通知与热度更新 |
-| 关注 | 关注、取关、粉丝列表、关注列表、粉丝/关注计数、SSE 通知 |
-| Feed | 推荐流、关注流、点赞榜、热榜、话题流、冷热分离、游标分页、短视频沉浸播放 |
-| 私信 | 发送私信、按对端用户查看最近 50 条会话 |
-| 通知 | 评论/关注事件通知、提及通知、SSE 实时推送、通知列表、未读计数、已读标记；点赞通知暂不产生 |
-| 工程 | Docker Compose、`start.sh`、API/Worker 拆分运行、限流、pprof、健康检查 |
-
-## Docker Compose 一键启动
+在仓库根目录运行 Docker Compose。需要自定义账号密码、库名或 JWT 密钥时，可先复制 [.env.example](.env.example) 为 `.env` 并修改对应值。
 
 ```bash
 docker compose up -d --build
+curl -fsS http://localhost:8080/healthz
 ```
 
-访问：
-- 前端：`http://localhost:5173`
-- 后端 API：`http://localhost:8080`
-- RabbitMQ 管理台：`http://localhost:15672`（`admin` / `password123`）
+| 入口 | 默认地址 |
+| --- | --- |
+| 视频站点 | <http://localhost:5173> |
+| Go API | <http://localhost:8080> |
+| RabbitMQ 管理台 | <http://localhost:15672>，凭据由 `RABBITMQ_USER` 和 `RABBITMQ_PASS` 配置 |
 
-Docker Compose 会读取 `.env`，缺省使用 `feedsystem-dev-secret-key`。生产环境请修改 `JWT_SECRET`。
+[默认 Compose](docker-compose.yml) 启动前端、API、Worker、MySQL、Redis 和 RabbitMQ。上传的媒体文件保存在 `backend_uploads` 卷，由 API 通过 `/static/` 提供访问。
 
-## 脚本启动
+### 本地开发
+
+使用 Go 1.24.5、Node.js 22 和 Docker Compose。在根目录启动依赖，等待就绪后运行开发脚本。
 
 ```bash
-./start.sh
+docker compose up -d --wait mysql redis rabbitmq
+START_REDIS=0 START_RABBITMQ=0 CONFIG_PATH=configs/config.compose-local.yaml bash start.sh
 ```
 
-`start.sh` 默认启动 RabbitMQ、Redis、后端 API、Worker 与前端。常用开关：
+[`start.sh`](start.sh) 在本机运行 Go API、Worker 和 Vite。脚本自身可启动 RabbitMQ 容器，也可调用本机的 `redis-server`。上面的命令统一使用 Compose 提供的依赖，本机 MySQL 通过 `3307` 访问。若修改了 Compose 的依赖凭据，也要在启动本机 API 和 Worker 的 shell 中导出对应环境变量，或更新 [本机配置](backend/configs/config.compose-local.yaml)。
+
+也可以分别在三个终端从仓库根目录运行各进程：
 
 ```bash
-START_FRONTEND=0 ./start.sh       # API + Worker
-START_WORKER=0 ./start.sh         # API + 前端
-STOP_DOCKER=1 ./start.sh          # 退出时停止脚本拉起的 compose 服务
-CONFIG_PATH=configs/config.yaml ./start.sh
+cd backend && CONFIG_PATH=configs/config.compose-local.yaml go run ./cmd
 ```
-
-## 本地开发
 
 ```bash
-# 启动依赖
-docker compose up -d mysql redis rabbitmq
-
-# 后端
-cd backend
-CONFIG_PATH=configs/config.compose-local.yaml go run ./cmd
-
-# Worker
-CONFIG_PATH=configs/config.compose-local.yaml go run ./cmd/worker
-
-# 前端
-cd frontend
-npm install && npm run dev
+cd backend && CONFIG_PATH=configs/config.compose-local.yaml go run ./cmd/worker
 ```
 
-## CI
+```bash
+cd frontend && npm ci && npm run dev
+```
 
-GitHub Actions 配置位于 `.github/workflows/ci.yml`，在 Pull Request 以及推送到 `main`、`master` 时运行。
+## 系统架构
 
-- 后端：Go 1.24.x，执行 `go mod download`、`go vet ./...`、`go test -race -count=1 ./...`
-- 前端：Node.js 22，执行 `npm ci`、`npm run build`
+```mermaid
+flowchart LR
+    Browser[浏览器] --> Frontend[Vue 3 前端]
+    Frontend -->|HTTP /api| API[Go API]
+    API -->|业务读写与 Outbox| MySQL[(MySQL)]
+    API -->|缓存与 Feed 索引查询| Redis[(Redis)]
+    API -->|媒体上传和读取| Media[(本地目录或 Docker 卷)]
+    MySQL -->|待投递命令和事件| Worker[Go Worker]
+    Worker -->|Relay 投递| MQ[RabbitMQ]
+    MQ -->|点赞命令和视频事件| Worker
+    Worker -->|批量应用点赞| MySQL
+    Worker -->|更新 Feed 索引和失效缓存| Redis
+    API -->|评论和关注事件| MQ
+    MQ -->|通知事件| API
+```
 
-## 接口清单
+- **Go API** 使用 Gin 和 GORM，处理 HTTP 请求、JWT 鉴权、媒体上传和 Feed 查询。评论和关注同步写入 MySQL，提交后发布通知事件。通知消费者与 SSE 接口运行在 API 进程内。
+- **Go Worker** 投递 MySQL Outbox 中的点赞命令和视频事件，消费 RabbitMQ 消息，批量应用点赞，并维护 Redis 全局时间线和关注流索引。
+- **Vue 前端** 通过 `/api` 访问后端。开发时由 Vite 代理，容器部署时由 Nginx 代理。
 
-### 账号 `/account`
-| 方法 | 路径 | 鉴权 | 说明 |
-|------|------|------|------|
-| POST | `/register` | 否 | 注册（限流 5次/时/IP） |
-| POST | `/login` | 否 | 登录，返回 access_token + refresh_token |
-| POST | `/refresh` | 否 | 刷新 access_token（用 refresh_token） |
-| POST | `/changePassword` | 否 | 改密码（需旧密码） |
-| POST | `/findByID` | 否 | 按 ID 查用户 |
-| POST | `/findByUsername` | 否 | 按用户名查 |
-| POST | `/getProfile` | 否 | 用户主页（视频数/获赞/粉丝数） |
-| POST | `/logout` | JWT | 登出（同时失效双 token） |
-| POST | `/rename` | JWT | 改名 |
-| POST | `/uploadAvatar` | JWT | 上传头像（jpg/png/webp，≤10MB） |
-| POST | `/updateProfile` | JWT | 更新简介/头像 |
+## API 导览
 
-### 视频 `/video`
-| 方法 | 路径 | 鉴权 | 说明 |
-|------|------|------|------|
-| POST | `/publish` | JWT | 发布视频（自动提取 #话题） |
-| POST | `/uploadVideo` | JWT | 上传视频文件（mp4，≤200MB） |
-| POST | `/uploadCover` | JWT | 上传封面（jpg/png/webp，≤10MB） |
-| POST | `/chunk/init` | JWT | 初始化分片上传（文件 MD5、大小、分片数） |
-| POST | `/chunk/upload` | JWT | 上传单个分片（multipart，含分片 MD5 校验） |
-| POST | `/chunk/status` | JWT | 查询已上传分片 |
-| POST | `/chunk/complete` | JWT | 合并分片并返回 play_url |
-| POST | `/listByAuthorID` | 否 | 按作者查视频 |
-| POST | `/getDetail` | 否 | 视频详情缓存 |
+以下路径以 Go API 为准。通过前端入口访问时，使用 `/api` 前缀。
 
-### 点赞 `/like`
-| 方法 | 路径 | 鉴权 | 说明 |
-|------|------|------|------|
-| POST | `/like` | JWT | 点赞 |
-| POST | `/unlike` | JWT | 取消点赞 |
-| POST | `/isLiked` | JWT | 是否已赞 |
-| POST | `/listMyLikedVideos` | JWT | 我赞过的视频 |
+| 路径 | 功能 |
+| --- | --- |
+| `/account/*` | 注册、登录、刷新 Token、退出、改名改密、资料和个人主页 |
+| `/video/*` | 普通与分片上传、封面、发布、删除、详情和作者作品 |
+| `/feed/listLatest`、`/feed/listByFollowing` | 最新流与登录后的关注流。首屏省略游标，翻页时成对传入 `latest_time` 和 `id_before`，值来自上一页的 `next_time` 和 `next_id_before`。 |
+| `/feed/listLikesCount`、`/feed/listByPopularity`、`/feed/listByTag` | 点赞榜、热榜和话题流 |
+| `/like/*` | 点赞和取消点赞的异步受理、点赞状态、已赞视频 |
+| `/comment/*`、`/social/*` | 发布和删除评论、`@username` 提及、关注与取关、粉丝和关注列表 |
+| `/message/*`、`/notification/*` | 私信、通知列表、未读统计和标记已读。`GET /notification/stream` 提供 SSE 通知。 |
 
-### 评论 `/comment`
-| 方法 | 路径 | 鉴权 | 说明 |
-|------|------|------|------|
-| POST | `/listAll` | 否 | 评论列表（分页200，按时间升序） |
-| POST | `/publish` | JWT | 发布评论（支持 @username 提及） |
-| POST | `/delete` | JWT | 删除评论 |
+接口方法与鉴权以 [Gin 路由](backend/internal/http/router.go) 和 [通知路由](backend/internal/worker/ssehub.go) 为准。可导入 [Postman 集合](test/postman.json) 进行手工调试。集合里的旧 Feed 示例需要按上表调整游标字段。
 
-### 关注 `/social`
-| 方法 | 路径 | 鉴权 | 说明 |
-|------|------|------|------|
-| POST | `/follow` | JWT | 关注 |
-| POST | `/unfollow` | JWT | 取关 |
-| POST | `/getAllFollowers` | JWT | 粉丝列表（含粉丝数） |
-| POST | `/getAllVloggers` | JWT | 关注列表（含关注数） |
-| POST | `/getCounts` | JWT | 粉丝/关注计数 |
+## 目录与文档
 
-### Feed `/feed`
-| 方法 | 路径 | 鉴权 | 说明 |
-|------|------|------|------|
-| POST | `/listLatest` | 软鉴权 | 最新视频（游标分页） |
-| POST | `/listLikesCount` | 软鉴权 | 点赞排行（复合游标） |
-| POST | `/listByPopularity` | 软鉴权 | 热度榜（快照分页） |
-| POST | `/listByFollowing` | JWT | 关注流 |
-| POST | `/listByTag` | 软鉴权 | 按 #话题 浏览 |
+| 路径 | 内容 |
+| --- | --- |
+| `backend/` | API 和 Worker 入口、业务模块、基础设施与 Go 测试 |
+| [frontend/](frontend/README.md) | Vue 页面、API 客户端、路由、前端开发与构建 |
+| [docs/](docs/README.md) | 系统架构、模块设计、可靠性、故障处理和性能实验 |
+| `test/` | Postman 集合及关注流分发实验数据 |
+| `.github/workflows/` | CI 配置 |
 
-### 通知 `/notification`
-| 方法 | 路径 | 鉴权 | 说明 |
-|------|------|------|------|
-| GET | `/stream?token=<access_token>` | 是 | SSE 实时推送，也支持 `Authorization: Bearer <token>` |
-| POST | `/list` | 是 | 最近 50 条通知 |
-| POST | `/markRead` | 是 | 标记已读；传 `id` 标记单条，省略 `id` 标记全部 |
-| POST | `/unreadCount` | 是 | 未读计数 |
+## 开发验证
 
-### 私信 `/message`
-| 方法 | 路径 | 鉴权 | 说明 |
-|------|------|------|------|
-| POST | `/send` | JWT | 发送私信 |
-| POST | `/list` | JWT | 对话列表 |
-
-## 环境变量
-
-| 变量 | 默认值 | 说明 |
-|------|--------|------|
-| `JWT_SECRET` | `feedsystem-dev-secret-key` | JWT 签名密钥，生产须改 |
-| `SERVER_PORT` | `8080` | 后端监听端口 |
-| `MYSQL_HOST` / `MYSQL_PORT` | 配置文件值 | MySQL 地址 |
-| `MYSQL_USER` / `MYSQL_PASSWORD` | 配置文件值 | MySQL 账号密码 |
-| `MYSQL_ROOT_PASSWORD` | `123456` | MySQL root 密码 |
-| `MYSQL_DATABASE` | `feedsystem` | MySQL 数据库名 |
-| `REDIS_HOST` / `REDIS_PORT` | 配置文件值 | Redis 地址 |
-| `REDIS_PASSWORD` | `123456` | Redis 密码 |
-| `REDIS_DB` | `0` | Redis DB |
-| `RABBITMQ_HOST` / `RABBITMQ_PORT` | 配置文件值 | RabbitMQ 地址 |
-| `RABBITMQ_USER` / `RABBITMQ_PASS` | `admin` / `password123` | RabbitMQ 账号 |
-
-详见 `.env.example`。
-
-## 运维与可观测性
-
-- `GET /healthz` 返回后端健康状态。
-- 本地配置默认开启 pprof：API `localhost:6060`，Worker `localhost:6061`。
-- 上传文件写入 `backend/.run/uploads`；Docker 环境挂载到 `backend_uploads` volume。
-- Redis 用于 Token 缓存、视频实体缓存、Feed 时间线、热榜窗口、分片上传会话。
-- 点赞使用 A1 Command Outbox → A2 Relay / Publisher Confirm → 四分区 Batch Worker → MySQL Revision 事务 → 提交后 Redis 尽力失效 → ACK。评论、关注同步写入 MySQL，提交后用既有 Topic 发送评论和关注通知。评论提交后尽力更新 Redis 热度，视频时间线沿用原 Topic。点赞数用于点赞榜，热榜按热度排序。升级旧 MQ 拓扑时参见 [亮点二冻结报告](docs/GoFeed_亮点二最终冻结报告.md)。
+[CI](.github/workflows/ci.yml) 在 PR 以及推送到 `main`、`master` 时运行。后端执行 `go vet ./...` 和 `go test -race -count=1 ./...`，前端执行 `npm ci` 和 `npm run build`。本地配置默认在 `localhost:6060`（API）和 `localhost:6061`（Worker）提供 pprof。

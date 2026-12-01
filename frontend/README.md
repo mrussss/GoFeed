@@ -1,6 +1,6 @@
-# feedsystem_video_go frontend
+# GoFeed 前端
 
-Vue 3 + Vite 前端，面向 `backend/` 的短视频 Feed 应用。默认通过 Vite 代理把 `/api/...` 转发到 `http://localhost:8080/...`。
+Vue 3、TypeScript 和 Pinia 实现的短视频前端，包含视频浏览、作品发布、账号和社交页面。服务关系见[系统架构](../docs/architecture/README.md)。
 
 ## 页面
 
@@ -8,7 +8,7 @@ Vue 3 + Vite 前端，面向 `backend/` 的短视频 Feed 应用。默认通过 
 |------|------|------|
 | `/` | 推荐页 | 沉浸式短视频播放，支持推荐、关注、点赞榜三个 Tab，本地搜索标题/作者，滚动加载。 |
 | `/hot` | 热榜 | 对接 `/feed/listByPopularity`，支持刷新与加载更多。 |
-| `/video` | 发布页 | 登录后可发布视频；视频按 5MB 分片上传，支持 MD5 校验、并发上传、失败重试、断点续传。 |
+| `/video` | 发布页 | 登录后可发布视频，按 5 MiB 分片上传，支持 MD5 校验、并发上传、失败重试和断点续传。 |
 | `/video/:id` | 视频详情 | 视频播放、点赞、评论抽屉、作者信息。 |
 | `/account` | 账号页 | 登录、个人信息、粉丝/关注入口。 |
 | `/account/register` | 注册页 | 创建账号。 |
@@ -21,33 +21,19 @@ Vue 3 + Vite 前端，面向 `backend/` 的短视频 Feed 应用。默认通过 
 ## 前端能力
 
 - Pinia 保存 access token 与 refresh token。
-- API Client 在 401 时自动调用 `/account/refresh` 并重试原请求。
+- API 客户端在收到 `401` 时尝试刷新会话，刷新成功后重试原请求。
 - 发布页使用 `spark-md5` 计算文件 MD5 与分片 MD5。
-- 播放页使用虚拟渲染窗口，只保留当前视频前后各一条 DOM，降低长列表播放成本。
+- 首页播放窗口显示当前视频及其前后相邻项，并按滚动位置自动播放和加载更多。
 - 点赞、关注、评论、分享等交互通过 toast 提示结果。
-- Vite 代理地址可通过 `VITE_API_BASE` 覆盖。
+- 请求默认以 `/api` 开头。[Vite 开发代理](vite.config.ts)将请求转发到 `http://127.0.0.1:8080`，并移除 `/api` 前缀。`VITE_API_BASE` 可覆盖客户端的请求基址。
 
 ## 开发启动
 
-先启动后端 API：
+使用 Node.js 22。先按[仓库本地开发说明](../README.md#本地开发)启动依赖、API 和 Worker。使用 `start.sh` 时可加 `START_FRONTEND=0`，再在 `frontend/` 下单独启动 Vite。
 
 ```bash
-cd backend
-CONFIG_PATH=configs/config.compose-local.yaml go run ./cmd
-```
-
-启动前端：
-
-```bash
-cd frontend
-npm install
+npm ci
 npm run dev
-```
-
-完整链路可在项目根目录执行：
-
-```bash
-./start.sh
 ```
 
 ## 构建
@@ -56,4 +42,4 @@ npm run dev
 npm run build
 ```
 
-Docker Compose 中前端容器使用 Nginx 托管构建产物，并把 `/api` 反向代理到后端服务。
+构建产物位于 `dist/`。Docker Compose 中前端容器使用 [Nginx](nginx.conf) 托管页面，并将 `/api/` 和 `/static/` 请求转发到后端。

@@ -1,14 +1,23 @@
-# GoFeed 原项目性能基线报告
+# 原项目性能基线
 
-日期：2026-11-16。实验目录：[`data/baseline/k6/20261116T093101Z/`](../data/baseline/k6/20261116T093101Z/)。
+| 项目 | 记录 |
+| --- | --- |
+| 日期 | 2026-11-16 |
+| 代码版本 | 初始基线阶段。[准备记录](GoFeed基线测试准备.md)所核对的提交为 `7c1c27d179bf22246931d249267a57df8b5cca4b`，本轮压测记录未单独列出构建 SHA。 |
+| 范围 | 匿名最新 Feed 固定首屏，`limit=10`，10～160 VU 共六轮 |
+| 类型与结论 | 实测。共 2,072,606 次请求，最高测试档 160 VU 记录 17,948.18 RPS、P95 16.752 ms、P99 22.402 ms。 |
 
-**结论：已实际完成 10、20、40、80、120、160 VU 六轮短时测试。2,072,606 次请求均未出现 HTTP 或脚本校验错误，五个基线容器全程无重启或 OOM。最高测试档 160 VU 的 k6 报告吞吐为 17,948.18 RPS，P95 16.752 ms、P99 22.402 ms。**
+数据准备及独立库核验见[基线数据导入与核验](GoFeed基线数据导入与核验.md)。本轮原始记录见[实验目录](../../../data/baseline/k6/20261116T093101Z/)。
+
+六轮测试均未出现 HTTP 或脚本校验错误，五个基线容器全程无重启或 OOM。
 
 80 VU 之后出现吞吐边际收益递减和延迟继续上升的趋势。由于负载生成器与被测服务共享主机、k6 本身 CPU 开销较高，不能据此断定后端单独达到容量上限。本轮停止可选的 200、250 VU 额外摸底，不代表系统已经过载或生产环境可承载量已确定。
 
-## 1. 安装与环境
+## 1. 环境与输入
 
-已阅读 [k6 使用说明](../tools/k6/README.md)，通过 Grafana 官方 Ubuntu APT 仓库实际安装成功：
+### 工具与运行环境
+
+已阅读 [k6 使用说明](../../../tools/k6/README.md)，通过 Grafana 官方 Ubuntu APT 仓库实际安装成功：
 
 ```text
 k6 v2.4.0 (commit/dd9395906d, go1.26.11, linux/amd64)
@@ -32,9 +41,11 @@ k6 v2.4.0 (commit/dd9395906d, go1.26.11, linux/amd64)
 
 同一 Docker/WSL 环境内仍有旧项目的前端、MySQL、Redis、RabbitMQ 在运行。本轮没有停止它们，也没有连接其数据库/Redis；数据隔离不等于 CPU、内存、磁盘和调度资源隔离。
 
-非敏感环境信息保存在 [environment.json](../data/baseline/k6/20261116T093101Z/environment.json)，镜像 ID、容器限额和日志配置保存在 [container-limits.json](../data/baseline/k6/20261116T093101Z/container-limits.json)。环境文件记录了测试脚本和数据 manifest 的 SHA-256。
+非敏感环境信息保存在 [environment.json](../../../data/baseline/k6/20261116T093101Z/environment.json)，镜像 ID、容器限额和日志配置保存在 [container-limits.json](../../../data/baseline/k6/20261116T093101Z/container-limits.json)。环境文件记录了测试脚本和数据 manifest 的 SHA-256。
 
-## 2. 测试前检查
+## 2. 方法与步骤
+
+### 测试前检查
 
 实际确认：
 
@@ -44,9 +55,9 @@ k6 v2.4.0 (commit/dd9395906d, go1.26.11, linux/amd64)
 - 没有清空、重置或重新预热 Redis。沿用现有缓存状态，不保证所有实体 L1/L2 在每轮开始时具有完全相同 TTL。
 - `k6 inspect tools/k6/feed_latest.js` 成功，之后第一轮实际执行进一步确认 HTTP 访问和脚本运行正常。
 
-## 3. 模型与执行方法
+### 负载模型与执行方法
 
-使用原有 [feed_latest.js](../tools/k6/feed_latest.js)，没有修改其请求或校验逻辑：
+使用原有 [feed_latest.js](../../../tools/k6/feed_latest.js)，没有修改其请求或校验逻辑：
 
 ```text
 POST http://127.0.0.1:28080/feed/listLatest
@@ -59,7 +70,7 @@ Content-Type: application/json
 
 每轮配置 duration=30s，gracefulStop=10s，请求 timeout=10s。六轮独立顺序执行，轮次之间至少等待 10 秒，本轮实际人工分析间隔通常更长；没有并行负载或额外预热流量。脚本检查 HTTP 200、JSON 可解析、video_list 为数组且数量不超过 10、has_more 为布尔值。
 
-新增 [run_round.py](../tools/k6/run_round.py) 运行一轮并保存 k6 输出、容器前后状态及资源样本；[summarize_rounds.py](../tools/k6/summarize_rounds.py) 只读取保存文件生成汇总。运行器禁止使用已有同名 summary，不接触数据库或 Redis，不替代现有 k6 场景。
+新增 [run_round.py](../../../tools/k6/run_round.py) 运行一轮并保存 k6 输出、容器前后状态及资源样本；[summarize_rounds.py](../../../tools/k6/summarize_rounds.py) 只读取保存文件生成汇总。运行器禁止使用已有同名 summary，不接触数据库或 Redis，不替代现有 k6 场景。
 
 复现单轮示例（本轮已执行，不需要为了查看报告再次运行）：
 
@@ -67,7 +78,9 @@ Content-Type: application/json
 python3 tools/k6/run_round.py --vus 10 --out data/baseline/k6/新的UTC时间戳目录
 ```
 
-## 4. 各轮实测结果
+## 3. 结果与证据
+
+### 各轮实测结果
 
 延迟单位为 **毫秒**，RPS 使用 k6 的 `http_reqs.values.rate`。P50/P95/P99 取 `http_req_duration` 的 med/p(95)/p(99)，不是单次请求耗时；没有对各轮分位数再次求平均。
 
@@ -84,7 +97,7 @@ HTTP 错误率对应网络错误、超时和非 200；业务校验错误率为�
 
 六轮 k6 均正常退出，容器 before/after 均 healthy、RestartCount=0、OOMKilled=false，资源采样无报错。
 
-### 4.1 统计时间口径说明
+### 统计时间口径
 
 原始 k6 汇总的统计窗口与配置时长存在差异，必须保留，而不能把请求数强行除以 30 冒充原始 RPS：
 
@@ -99,7 +112,7 @@ HTTP 错误率对应网络错误、超时和非 200；业务校验错误率为�
 
 本轮统计窗口约 28.86～28.93 秒，运行器墙钟约 30.13～30.31 秒。差异原因未定位，可能涉及运行生命周期或环境计时口径，**本轮没有证据确认原因**。结果表忠实采用 k6 原始 rate 与分位数，没有人为修正。该差异是复测前需要复核的限制，不据此声称已经具备严格校准的绝对吞吐测量。
 
-## 5. CPU 与内存采样
+### CPU 与内存采样
 
 每轮保存 10 个资源样本。采样循环为一次 docker stats --no-stream 后等待约 1 秒，实际样本间隔约数秒；属于低频采样，可能遗漏瞬时峰值。CPU 平均为样本算术平均，最大值仅是采样峰值；内存不是堆大小或 Go GC 指标。
 
@@ -131,7 +144,7 @@ HTTP 错误率对应网络错误、超时和非 200；业务校验错误率为�
 - MySQL 平均 CPU 约 1.4%～2.5%，未观察到 CPU 饱和。本轮主要是缓存命中的匿名首屏，不能据此代表数据库回源性能。
 - RabbitMQ 采样 CPU 有明显波动，最高单次为 778.43%，但请求路径不发布业务 MQ 消息。本轮没有定位其后台 CPU 波动原因，不把它解释为 Feed 的 MQ 吞吐或故障；它是共享主机噪声来源之一。
 
-## 6. 趋势、拐点与升压决定
+### 趋势与停止升压的决定
 
 吞吐从 10 VU 的 5749.05 RPS 增长到 160 VU 的 17948.18 RPS，但非线性增长；P50、P95、P99 随并发持续增加。
 
@@ -142,7 +155,7 @@ HTTP 错误率对应网络错误、超时和非 200；业务校验错误率为�
 
 160 VU 没有错误、重启、OOM 或明显内存瓶颈，但不满足“延迟没有明显恶化”的保守升压前提；同时 k6 自身 CPU 开销持续上升，结果已混入负载端资源竞争。因此本轮未执行可选的 200、250 VU，避免把继续升压当成必须完成的数字目标。这个决定不等于认定系统已经过载，也不等于证明更高档一定失败。
 
-## 7. 潜在瓶颈：事实与推断
+### 潜在瓶颈：事实与推断
 
 | 项目 | 本轮证据 | 能够得出的判断 |
 |---|---|---|
@@ -154,9 +167,9 @@ HTTP 错误率对应网络错误、超时和非 200；业务校验错误率为�
 
 要区分后端与 k6 瓶颈，后续优先在相同场景下用独立负载机或限制干扰源复测，并结合服务端 profile；本轮没有擅自变更资源配额、日志级别、业务代码或 Compose 来优化成绩。
 
-## 8. 测试后验证与安全边界
+### 测试后验证
 
-[postcheck.json](../data/baseline/k6/20261116T093101Z/postcheck.json) 记录：
+[postcheck.json](../../../data/baseline/k6/20261116T093101Z/postcheck.json) 记录：
 
 - /healthz 仍为 200。
 - Redis 时间线 ZCARD 仍为 1000。
@@ -165,7 +178,9 @@ HTTP 错误率对应网络错误、超时和非 200；业务校验错误率为�
 
 本轮仅发送匿名 listLatest 与健康请求，没有执行登录、点赞、评论、关注、发布；没有手动 SET/DEL/FLUSH、构造 MQ 消息、改动 MySQL 业务数据、修改 Go 业务代码、Compose 或数据库配置，也没有 Git Commit/Push。正常 Feed 请求可能触发已有业务代码的缓存回填，这与手动清理或构造 Redis 数据不同。
 
-## 9. 实验限制与结论
+## 4. 限制与复现
+
+### 实验限制
 
 1. 单台 WSL2/Docker Desktop 主机同时运行负载端、被测服务和其他旧项目容器，非独占服务器；不能外推生产环境承载能力。
 2. 每档只运行一次、配置 30s，没有长稳、重复分布、置信区间、冷缓存对照或多机实验。
@@ -178,17 +193,17 @@ HTTP 错误率对应网络错误、超时和非 200；业务校验错误率为�
 
 **本轮获得了可追溯的原项目匿名最新流短时测量结果，可作为后续同环境、同场景对照的初始参考。最高已测档为 160 VU，未测得故障上限；后续二开比较应保留同一脚本、数据集和统计口径，并复核时间窗与共享主机干扰。**
 
-## 10. 文件索引
+### 复现材料
 
-- 原始场景：[feed_latest.js](../tools/k6/feed_latest.js)。
-- 单轮执行/采集：[run_round.py](../tools/k6/run_round.py)。
-- 离线汇总：[summarize_rounds.py](../tools/k6/summarize_rounds.py)。
-- 完整实验目录：[20261116T093101Z](../data/baseline/k6/20261116T093101Z/)。
+- 原始场景：[feed_latest.js](../../../tools/k6/feed_latest.js)。
+- 单轮执行/采集：[run_round.py](../../../tools/k6/run_round.py)。
+- 离线汇总：[summarize_rounds.py](../../../tools/k6/summarize_rounds.py)。
+- 完整实验目录：[20261116T093101Z](../../../data/baseline/k6/20261116T093101Z/)。
 - 每档 `vus-N.json`：场景参数、RPS、延迟、错误率及完整 k6 汇总。
 - 每档 `vus-N.log`：k6 标准输出和错误输出。
 - 每档 `vus-N-resources.jsonl`：资源原始样本。
 - 每档 `vus-N-run.json`：起止时间、运行器墙钟、退出码和容器 before/after 状态。
-- [rounds-summary.json](../data/baseline/k6/20261116T093101Z/rounds-summary.json)：六轮结构化汇总。
-- [environment.json](../data/baseline/k6/20261116T093101Z/environment.json)、[container-limits.json](../data/baseline/k6/20261116T093101Z/container-limits.json)、[postcheck.json](../data/baseline/k6/20261116T093101Z/postcheck.json)：环境及测试后验证。
+- [rounds-summary.json](../../../data/baseline/k6/20261116T093101Z/rounds-summary.json)：六轮结构化汇总。
+- [environment.json](../../../data/baseline/k6/20261116T093101Z/environment.json)、[container-limits.json](../../../data/baseline/k6/20261116T093101Z/container-limits.json)、[postcheck.json](../../../data/baseline/k6/20261116T093101Z/postcheck.json)：环境及测试后验证。
 
 数据目录沿用已有 Git 忽略规则，没有执行 Git 操作。
