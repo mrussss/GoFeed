@@ -310,6 +310,139 @@ func feedIDs(items []FeedVideoItem) []uint {
 	return ids
 }
 
+func TestFollowingCoverageAcrossPagesMySQL(t *testing.T) {
+	db := readTestMySQL(t)
+	ctx := context.Background()
+	const viewer, author = 80101, 80102
+	const cachedTitle = "cached entity"
+	stamp := time.UnixMilli(1_794_012_300_123).UTC()
+	for _, tt := range []struct {
+		name    string
+		missing uint
+	}{
+		{name: "complete"},
+		{name: "missing middle of second page", missing: 80115},
+		{name: "missing second page lookahead", missing: 80113},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			tx := db.Begin()
+			if tx.Error != nil {
+				t.Fatal(tx.Error)
+			}
+			defer tx.Rollback()
+			cache, raw := readTestRedis(t)
+			if err := tx.Create(&social.Social{FollowerID: viewer, VloggerID: author}).Error; err != nil {
+				t.Fatal(err)
+			}
+			var rows []video.Video
+			for id := uint(80111); id <= 80118; id++ {
+				rows = append(rows, video.Video{ID: id, AuthorID: author, CreateTime: stamp})
+			}
+			rows = append(rows, video.Video{ID: 80109, AuthorID: author, CreateTime: stamp.Add(time.Millisecond)})
+			if err := tx.Create(&rows).Error; err != nil {
+				t.Fatal(err)
+			}
+			for _, v := range rows {
+				if v.ID != tt.missing {
+					if err := raw.ZAdd(ctx, cache.Key("feed:author_outbox:%d", author), timelineZ(t, v.CreateTime, v.ID)).Err(); err != nil {
+						t.Fatal(err)
+					}
+				}
+				v.Title = cachedTitle
+				payload, err := json.Marshal(v)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := cache.SetBytes(ctx, cache.Key("video:entity:%d", v.ID), payload, time.Minute); err != nil {
+					t.Fatal(err)
+				}
+			}
+			service := NewFeedService(NewFeedRepository(tx), video.NewLikeRepository(tx), social.NewSocialRepository(tx), cache)
+			first, firstPage := assertFollowingPage(t, service, viewer, nil, []uint{80109, 80118, 80117}, stamp, true)
+			if firstPage.VideoList[0].Title != cachedTitle {
+				t.Fatal("first page did not use the covered Redis candidates")
+			}
+			second, secondPage := assertFollowingPage(t, service, viewer, first, []uint{80116, 80115, 80114}, stamp, true)
+			assertFollowingPage(t, service, viewer, second, []uint{80113, 80112, 80111}, stamp, false)
+
+			wantTitle := cachedTitle
+			if tt.missing != 0 {
+				wantTitle = ""
+			}
+			if got := secondPage.VideoList[0].Title; got != wantTitle {
+				t.Fatalf("second page first title = %q, want %q", got, wantTitle)
+			}
+		})
+	}
+}
+
+func assertFollowingPage(t *testing.T, service *FeedService, viewer uint, cursor *TimeCursor, want []uint, stamp time.Time, hasMore bool) (*TimeCursor, ListByFollowingResponse) {
+	t.Helper()
+	page, err := service.ListByFollowing(context.Background(), len(want), cursor, viewer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := feedIDs(page.VideoList)
+	if !reflect.DeepEqual(ids, want) || page.HasMore != hasMore || page.NextTime != stamp.UnixMilli() || page.NextIDBefore != want[len(want)-1] {
+		t.Fatalf("page: ids=%v has_more=%t next=(%d,%d), want ids=%v has_more=%t next=(%d,%d)",
+			ids, page.HasMore, page.NextTime, page.NextIDBefore, want, hasMore, stamp.UnixMilli(), want[len(want)-1])
+	}
+	return &TimeCursor{Time: time.UnixMilli(page.NextTime).UTC(), ID: page.NextIDBefore}, page
+}
+
+func TestFollowingCandidateWindowSnapshotMySQL(t *testing.T) {
+	db, writer := readTestMySQL(t), readTestMySQL(t)
+	cache, raw := readTestRedis(t)
+	ctx := context.Background()
+	const viewer, author = 90101, 90102
+	stamp := time.UnixMilli(1_794_012_300_123).UTC()
+	if err := writer.Create(&social.Social{FollowerID: viewer, VloggerID: author}).Error; err != nil {
+		t.Fatal(err)
+	}
+	defer writer.Where("follower_id = ?", viewer).Delete(&social.Social{})
+	rows := []video.Video{
+		{ID: 90111, AuthorID: author, CreateTime: stamp},
+		{ID: 90112, AuthorID: author, CreateTime: stamp},
+		{ID: 90113, AuthorID: author, CreateTime: stamp},
+	}
+	if err := writer.Create(&rows).Error; err != nil {
+		t.Fatal(err)
+	}
+	defer writer.Where("author_id = ?", author).Delete(&video.Video{})
+	if err := raw.ZAdd(ctx, cache.Key("feed:inbox:%d", viewer),
+		timelineZ(t, stamp, 90113), timelineZ(t, stamp, 90112), timelineZ(t, stamp, 90111)).Err(); err != nil {
+		t.Fatal(err)
+	}
+	service := NewFeedService(NewFeedRepository(db), video.NewLikeRepository(db), social.NewSocialRepository(db), cache)
+	if _, err := service.GetVideoByIDs(ctx, []uint{90113, 90112, 90111}); err != nil {
+		t.Fatal(err)
+	}
+	changed := false
+	if err := db.Callback().Query().After("gorm:query").Register("test:following_concurrent_commit", func(tx *gorm.DB) {
+		if changed || !strings.Contains(tx.Statement.SQL.String(), "id >= ") {
+			return
+		}
+		changed = true
+		// Commit after the candidate window read and before entity hydration.
+		if err := writer.Transaction(func(w *gorm.DB) error {
+			if err := w.Delete(&video.Video{}, 90112).Error; err != nil {
+				return err
+			}
+			return w.Create(&video.Video{ID: 90114, AuthorID: author, CreateTime: stamp}).Error
+		}); err != nil {
+			tx.AddError(err)
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	assertFollowingPage(t, service, viewer, nil, []uint{90113, 90112}, stamp, true)
+	if !changed {
+		t.Fatal("concurrent commit did not run after the candidate window query")
+	}
+	assertFollowingPage(t, service, viewer, nil, []uint{90114, 90113}, stamp, true)
+}
+
 func TestFollowingHybridMySQL(t *testing.T) {
 	db := readTestMySQL(t)
 	ctx := context.Background()
@@ -332,8 +465,6 @@ func TestFollowingHybridMySQL(t *testing.T) {
 			{ID: 99, AuthorID: authorPull, CreateTime: stamp},
 			{ID: 98, AuthorID: authorPull, CreateTime: stamp},
 			{ID: 97, AuthorID: authorPush, CreateTime: stamp.Add(-time.Millisecond)},
-			{ID: 199, AuthorID: authorPush, CreateTime: stamp.Add(time.Millisecond)},
-			{ID: 200, AuthorID: other, CreateTime: stamp.Add(time.Millisecond)},
 		}
 		if err := tx.Create(&videos).Error; err != nil {
 			t.Fatal(err)
@@ -386,6 +517,13 @@ func TestFollowingHybridMySQL(t *testing.T) {
 			t.Fatal(err)
 		}
 
+		stale := []video.Video{
+			{ID: 199, AuthorID: authorPush, CreateTime: stamp.Add(time.Millisecond)},
+			{ID: 200, AuthorID: other, CreateTime: stamp.Add(time.Millisecond)},
+		}
+		if err := tx.Create(&stale).Error; err != nil {
+			t.Fatal(err)
+		}
 		add(inbox, stamp.Add(time.Millisecond), 199, 200)
 		if _, err := service.GetVideoByIDs(ctx, []uint{199, 200}); err != nil {
 			t.Fatal(err)

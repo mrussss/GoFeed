@@ -16,6 +16,7 @@
 | Latest 和 Following 改造前后怎么比？ | [Feed 读取改造与验收](../experiments/reports/GoFeed_Feed读取改造与验收.md) | [历史 k6 记录](historical/)，按 `module6-compare-*` 的 `before`、`after` 和轮次查看 |
 | Redis 故障、回源与数据库连接池怎么验证？ | [MySQL 连接池与 Feed 查询预算](../experiments/reports/GoFeed_模块4_MySQL连接池与Feed预算专项实验.md) | [连接池与预算逐轮数据](historical/read-budget-selected-rounds.csv) · [关注规模逐轮结果](measured/following-scale-rounds.csv) |
 | 关注流满页漏视频是怎么复现的？ | [实验总验收中的分页边界](../experiments/reports/GoFeed_实验总验收与已知边界.md#c-大关注规模与分页边界) | [严格分页断言原始输出](measured/full-index-coverage.txt) · [回归状态](measured/regression-status.tsv) |
+| Following 满页漏项如何修复，合并核验省了多少开销？ | [Following 候选完整性优化与验收](../experiments/reports/GoFeed_Following候选完整性优化与验收.md) | [逐轮数据](following-coverage/measured/rounds.csv) · [执行计划](following-coverage/measured/explain-analyze.txt) · [回归与并发记录](following-coverage/measured/verification.txt) |
 
 ## 怎么读这些文件
 
@@ -52,7 +53,7 @@ go test -count=1 -v ./internal/feed -run '^TestFollowingHybridMySQL$'
 go test -count=1 -v ./internal/worker -run '^TestFollowingPipeline$'
 ```
 
-严格断言在当前实现下会失败，同时输出 API 游标链与独立 MySQL 排序结果。Hybrid 用种子 `20261116` 分配粉丝和生成操作表，规模测试用确定性的 ID、时间与关注边。同一轮计量失败后保留记录，续跑时先在专用环境清理该轮数据。规模测试使用固定测试 ID，专用 MySQL 库应为空。运行新的回归前可另建 vhost，避免同一队列里遗留消息。
+严格断言在上述历史基准上失败，同时输出 API 游标链与独立 MySQL 排序结果。当前修复及通过记录见 [Following 候选完整性优化与验收](../experiments/reports/GoFeed_Following候选完整性优化与验收.md)。Hybrid 用种子 `20261116` 分配粉丝和生成操作表，规模测试用确定性的 ID、时间与关注边。同一轮计量失败后保留记录，续跑时先在专用环境清理该轮数据。规模测试使用固定测试 ID，专用 MySQL 库应为空。运行新的回归前可另建 vhost，避免同一队列里遗留消息。
 
 可用 [CSV 提取器](workloads/extract-rounds.py) 将两个成功的 Go 日志转成逐轮数据。在仓库根目录运行。
 

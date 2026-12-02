@@ -18,6 +18,7 @@
 | 可靠点赞 | Worker 在相同场景下对照 S0 与 S3。Relay 的 A2 批量标记另有 HTTP 对照，两组分别统计。 | [性能与方案对照](reports/GoFeed_点赞性能与方案对照.md) · [落地与验收](reports/GoFeed_可靠点赞落地与验收.md) · [Worker 逐轮数据](../perf-evidence/historical/like-worker-rounds.csv) |
 | 关注流混合分发 | 设计与验收记录原始关注流、策略改造与单事件分发成本。跨策略综合成本、小作者直接对照和空 Outbox 诊断各有自己的版本与场景。 | [混合分发设计与验收](reports/GoFeed_关注流混合分发设计与验收.md) · [混合策略逐轮数据](../perf-evidence/measured/hybrid-rounds.csv) · [读取诊断](reports/GoFeed_Hybrid_Push读取收益诊断报告.md) · [小作者直接对照](reports/GoFeed_小V_PushPull直接对照实验.md) |
 | Feed 读取治理 | Latest 和 Following 有专项改造前后对照。连接池、回源预算和 Redis 故障恢复分别有独立实验。 | [读取改造与验收](reports/GoFeed_Feed读取改造与验收.md) · [连接池和预算实验](reports/GoFeed_模块4_MySQL连接池与Feed预算专项实验.md) · [历史轮次说明](../perf-evidence/README.md#历史材料来源) |
+| Following 候选完整性 | 复现满页漏项，对照 A、原 B、单语句 B，并核验范围扫描和并发快照。 | [优化与验收](reports/GoFeed_Following候选完整性优化与验收.md) · [逐轮数据](../perf-evidence/following-coverage/measured/rounds.csv) |
 
 跨专题的结论、正确性边界和测量限制见[实验总验收与已知边界](reports/GoFeed_实验总验收与已知边界.md)。约束、原始或逐轮输出、运行方法和校验清单见[实验证据索引](../perf-evidence/README.md)。历史报告引用的部分完整归档存放在本机 `data/`，对应工具有一部分也只存在于本机。
 

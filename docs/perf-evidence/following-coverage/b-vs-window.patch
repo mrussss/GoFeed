@@ -1,0 +1,146 @@
+diff --git a/backend/internal/feed/following.go b/backend/internal/feed/following.go
+--- a/backend/internal/feed/following.go
++++ b/backend/internal/feed/following.go
+@@ -54 +54 @@
+-	videos, err := f.loadFollowingCandidates(ctx, viewerID, candidates)
++	videos, extra, err := f.loadFollowingCandidates(ctx, viewerID, candidates, count, cursor)
+@@ -59,14 +59 @@
+-		// All candidates passed validation. A gap before the lookahead row
+-		// can shift the page and put the missing video above the next cursor.
+-		ids := make([]uint, 0, count)
+-		for _, v := range videos {
+-			ids = append(ids, v.ID)
+-		}
+-		boundary := candidates[count-1]
+-		missing, err := readFeedMySQL(ctx, func(queryCtx context.Context) (bool, error) {
+-			return f.repo.hasUnindexedFollowingVideo(queryCtx, viewerID, cursor, boundary, ids)
+-		})
+-		if err != nil {
+-			return nil, err
+-		}
+-		if missing {
++		if extra {
+@@ -93 +80 @@
+-func (f *FeedService) loadFollowingCandidates(ctx context.Context, viewerID uint, candidates []TimeCursor) ([]*video.Video, error) {
++func (f *FeedService) loadFollowingCandidates(ctx context.Context, viewerID uint, candidates []TimeCursor, count int, cursor *TimeCursor) ([]*video.Video, bool, error) {
+@@ -95 +82 @@
+-		return nil, nil
++		return nil, false, nil
+@@ -101,2 +88,5 @@
+-	// Cached entities can outlive deletion. Check existence, the current
+-	// follow relation and the indexed timestamp using just two columns.
++	var boundary *TimeCursor
++	if len(candidates) == count {
++		boundary = &candidates[count-1]
++	}
++	// Read the current follow relation and timestamps before using cached entities.
+@@ -104 +94 @@
+-		return f.repo.followingCandidateTimes(queryCtx, viewerID, ids)
++		return f.repo.followingCandidateTimes(queryCtx, viewerID, ids, cursor, boundary)
+@@ -107 +97 @@
+-		return nil, err
++		return nil, false, err
+@@ -108,0 +99 @@
++	extra := len(times) > len(candidates)
+@@ -119 +110 @@
+-		return nil, err
++		return nil, false, err
+@@ -127 +118 @@
+-	return buildOrderedResult(ids, byID), nil
++	return buildOrderedResult(ids, byID), extra, nil
+diff --git a/backend/internal/feed/repo.go b/backend/internal/feed/repo.go
+--- a/backend/internal/feed/repo.go
++++ b/backend/internal/feed/repo.go
+@@ -66,2 +66,2 @@
+-func (repo *FeedRepository) hasUnindexedFollowingVideo(ctx context.Context, viewerID uint, cursor *TimeCursor, boundary TimeCursor, ids []uint) (bool, error) {
+-	query := repo.followingVideos(ctx, viewerID).Select("id")
++func (repo *FeedRepository) followingCandidateWindow(ctx context.Context, viewerID uint, cursor *TimeCursor, boundary TimeCursor, limit int) *gorm.DB {
++	query := repo.followingVideos(ctx, viewerID).Select("id", "create_time")
+@@ -74 +74 @@
+-			Select("/*+ JOIN_ORDER(socials@following, videos) */ id").Where("author_id IN (?)", following)
++			Select("/*+ JOIN_ORDER(socials@following, videos) */ id, create_time").Where("author_id IN (?)", following)
+@@ -76,6 +76,2 @@
+-	query = applyTimeCursor(query, cursor).
+-		Where("(create_time > ?) OR (create_time = ? AND id > ?)", boundary.Time, boundary.Time, boundary.ID).
+-		Where("id NOT IN ?", ids)
+-	var found []uint
+-	err := query.Limit(1).Find(&found).Error
+-	return len(found) != 0, err
++	return applyTimeCursor(query, cursor).
++		Where("(create_time > ?) OR (create_time = ? AND id >= ?)", boundary.Time, boundary.Time, boundary.ID).Limit(limit)
+@@ -84 +80 @@
+-func (repo *FeedRepository) followingCandidateTimes(ctx context.Context, viewerAccountID uint, ids []uint) (map[uint]int64, error) {
++func (repo *FeedRepository) followingCandidateTimes(ctx context.Context, viewerID uint, ids []uint, cursor, boundary *TimeCursor) (map[uint]int64, error) {
+@@ -89,3 +85,10 @@
+-	err := repo.followingVideos(ctx, viewerAccountID).Select("id", "create_time").
+-		Where("id IN ?", ids).Find(&matches).Error
+-	if err != nil {
++	var query *gorm.DB
++	if boundary == nil {
++		query = repo.followingVideos(ctx, viewerID).Select("id", "create_time").Where("id IN ?", ids)
++	} else {
++		// Include the lookahead itself. One extra row proves a gap, otherwise
++		// the result contains every row needed to validate the indexed prefix.
++		query = repo.followingCandidateWindow(ctx, viewerID, cursor, *boundary, len(ids)+1)
++	}
++
++	if err := query.Find(&matches).Error; err != nil {
+@@ -93,0 +97 @@
++
+diff --git a/backend/internal/feed/read_test.go b/backend/internal/feed/read_test.go
+--- a/backend/internal/feed/read_test.go
++++ b/backend/internal/feed/read_test.go
+@@ -392,0 +393,53 @@
++func TestFollowingCandidateWindowSnapshotMySQL(t *testing.T) {
++	db, writer := readTestMySQL(t), readTestMySQL(t)
++	cache, raw := readTestRedis(t)
++	ctx := context.Background()
++	const viewer, author = 90101, 90102
++	stamp := time.UnixMilli(1_794_012_300_123).UTC()
++	if err := writer.Create(&social.Social{FollowerID: viewer, VloggerID: author}).Error; err != nil {
++		t.Fatal(err)
++	}
++	defer writer.Where("follower_id = ?", viewer).Delete(&social.Social{})
++	rows := []video.Video{
++		{ID: 90111, AuthorID: author, CreateTime: stamp},
++		{ID: 90112, AuthorID: author, CreateTime: stamp},
++		{ID: 90113, AuthorID: author, CreateTime: stamp},
++	}
++	if err := writer.Create(&rows).Error; err != nil {
++		t.Fatal(err)
++	}
++	defer writer.Where("author_id = ?", author).Delete(&video.Video{})
++	if err := raw.ZAdd(ctx, cache.Key("feed:inbox:%d", viewer),
++		timelineZ(t, stamp, 90113), timelineZ(t, stamp, 90112), timelineZ(t, stamp, 90111)).Err(); err != nil {
++		t.Fatal(err)
++	}
++	service := NewFeedService(NewFeedRepository(db), video.NewLikeRepository(db), social.NewSocialRepository(db), cache)
++	if _, err := service.GetVideoByIDs(ctx, []uint{90113, 90112, 90111}); err != nil {
++		t.Fatal(err)
++	}
++	changed := false
++	if err := db.Callback().Query().After("gorm:query").Register("test:following_concurrent_commit", func(tx *gorm.DB) {
++		if changed || !strings.Contains(tx.Statement.SQL.String(), "id >= ") {
++			return
++		}
++		changed = true
++		// Commit after the candidate window read and before entity hydration.
++		if err := writer.Transaction(func(w *gorm.DB) error {
++			if err := w.Delete(&video.Video{}, 90112).Error; err != nil {
++				return err
++			}
++			return w.Create(&video.Video{ID: 90114, AuthorID: author, CreateTime: stamp}).Error
++		}); err != nil {
++			tx.AddError(err)
++		}
++	}); err != nil {
++		t.Fatal(err)
++	}
++
++	assertFollowingPage(t, service, viewer, nil, []uint{90113, 90112}, stamp, true)
++	if !changed {
++		t.Fatal("concurrent commit did not run after the candidate window query")
++	}
++	assertFollowingPage(t, service, viewer, nil, []uint{90114, 90113}, stamp, true)
++}
++

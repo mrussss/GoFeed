@@ -1,0 +1,129 @@
+=== A-correctness.log ===
+=== RUN   TestFollowingFullIndexPageCoverageMySQL
+    following_evidence_test.go:64: page 1: ids=[80113 80112] has_more=true next_id=80112
+    following_evidence_test.go:64: page 2: ids=[80111 80110] has_more=false next_id=80110
+--- PASS: TestFollowingFullIndexPageCoverageMySQL (0.08s)
+=== RUN   TestFollowingMemberLexPage
+--- PASS: TestFollowingMemberLexPage (0.01s)
+=== RUN   TestFollowingCoverageAcrossPagesMySQL
+=== RUN   TestFollowingCoverageAcrossPagesMySQL/complete
+=== RUN   TestFollowingCoverageAcrossPagesMySQL/missing_middle_of_second_page
+=== RUN   TestFollowingCoverageAcrossPagesMySQL/missing_second_page_lookahead
+--- PASS: TestFollowingCoverageAcrossPagesMySQL (0.11s)
+    --- PASS: TestFollowingCoverageAcrossPagesMySQL/complete (0.02s)
+    --- PASS: TestFollowingCoverageAcrossPagesMySQL/missing_middle_of_second_page (0.02s)
+    --- PASS: TestFollowingCoverageAcrossPagesMySQL/missing_second_page_lookahead (0.02s)
+=== RUN   TestFollowingHybridMySQL
+--- PASS: TestFollowingHybridMySQL (0.07s)
+PASS
+
+=== B-correctness.log ===
+=== RUN   TestFollowingFullIndexPageCoverageMySQL
+    following_evidence_test.go:64: page 1: ids=[80113 80112] has_more=true next_id=80112
+    following_evidence_test.go:64: page 2: ids=[80111 80110] has_more=false next_id=80110
+--- PASS: TestFollowingFullIndexPageCoverageMySQL (0.13s)
+=== RUN   TestFollowingMemberLexPage
+--- PASS: TestFollowingMemberLexPage (0.01s)
+=== RUN   TestFollowingCoverageAcrossPagesMySQL
+=== RUN   TestFollowingCoverageAcrossPagesMySQL/complete
+=== RUN   TestFollowingCoverageAcrossPagesMySQL/missing_middle_of_second_page
+=== RUN   TestFollowingCoverageAcrossPagesMySQL/missing_second_page_lookahead
+--- PASS: TestFollowingCoverageAcrossPagesMySQL (0.11s)
+    --- PASS: TestFollowingCoverageAcrossPagesMySQL/complete (0.02s)
+    --- PASS: TestFollowingCoverageAcrossPagesMySQL/missing_middle_of_second_page (0.03s)
+    --- PASS: TestFollowingCoverageAcrossPagesMySQL/missing_second_page_lookahead (0.03s)
+=== RUN   TestFollowingHybridMySQL
+--- PASS: TestFollowingHybridMySQL (0.07s)
+PASS
+
+=== A-visibility.log ===
+=== RUN   TestABVisibilityMySQL
+=== RUN   TestABVisibilityMySQL/replace_interior
+    ab_visibility_test.go:77: returned [90113 90112] has_more=true next_id=90112, DB order after the concurrent commit [90114 90113 90111 90110]
+=== RUN   TestABVisibilityMySQL/no_lookahead
+    ab_visibility_test.go:77: returned [90113 90110] has_more=false next_id=90110, DB order after the concurrent commit [90113 90110]
+--- PASS: TestABVisibilityMySQL (0.35s)
+    --- PASS: TestABVisibilityMySQL/replace_interior (0.22s)
+    --- PASS: TestABVisibilityMySQL/no_lookahead (0.13s)
+PASS
+
+=== B-visibility.log ===
+=== RUN   TestABVisibilityMySQL
+=== RUN   TestABVisibilityMySQL/replace_interior
+    ab_visibility_test.go:77: returned [90114 90113] has_more=true next_id=90113, DB order after the concurrent commit [90114 90113 90111 90110]
+=== RUN   TestABVisibilityMySQL/no_lookahead
+    ab_visibility_test.go:77: returned [90113 90112] has_more=true next_id=90112, DB order after the concurrent commit [90113 90110]
+--- PASS: TestABVisibilityMySQL (0.29s)
+    --- PASS: TestABVisibilityMySQL/replace_interior (0.16s)
+    --- PASS: TestABVisibilityMySQL/no_lookahead (0.13s)
+PASS
+
+=== early-fallback-correctness.log ===
+=== RUN   TestFollowingFullIndexPageCoverageMySQL
+    following_evidence_test.go:64: page 1: ids=[80113 80112] has_more=true next_id=80112
+    following_evidence_test.go:64: page 2: ids=[80111 80110] has_more=false next_id=80110
+--- PASS: TestFollowingFullIndexPageCoverageMySQL (0.08s)
+=== RUN   TestFollowingMemberLexPage
+--- PASS: TestFollowingMemberLexPage (0.00s)
+=== RUN   TestFollowingCoverageAcrossPagesMySQL
+=== RUN   TestFollowingCoverageAcrossPagesMySQL/complete
+=== RUN   TestFollowingCoverageAcrossPagesMySQL/missing_middle_of_second_page
+=== RUN   TestFollowingCoverageAcrossPagesMySQL/missing_second_page_lookahead
+--- PASS: TestFollowingCoverageAcrossPagesMySQL (0.08s)
+    --- PASS: TestFollowingCoverageAcrossPagesMySQL/complete (0.02s)
+    --- PASS: TestFollowingCoverageAcrossPagesMySQL/missing_middle_of_second_page (0.02s)
+    --- PASS: TestFollowingCoverageAcrossPagesMySQL/missing_second_page_lookahead (0.02s)
+=== RUN   TestFollowingCandidateWindowSnapshotMySQL
+--- PASS: TestFollowingCandidateWindowSnapshotMySQL (0.13s)
+=== RUN   TestFollowingHybridMySQL
+    read_test.go:514: push author's historical outbox candidate was not hydrated
+--- FAIL: TestFollowingHybridMySQL (0.05s)
+FAIL
+FAIL	feedsystem_video_go/internal/feed	0.344s
+FAIL
+
+=== final-correctness.log ===
+=== RUN   TestFollowingFullIndexPageCoverageMySQL
+    following_evidence_test.go:64: page 1: ids=[80113 80112] has_more=true next_id=80112
+    following_evidence_test.go:64: page 2: ids=[80111 80110] has_more=false next_id=80110
+--- PASS: TestFollowingFullIndexPageCoverageMySQL (0.10s)
+=== RUN   TestFollowingMemberLexPage
+--- PASS: TestFollowingMemberLexPage (0.01s)
+=== RUN   TestFollowingCoverageAcrossPagesMySQL
+=== RUN   TestFollowingCoverageAcrossPagesMySQL/complete
+=== RUN   TestFollowingCoverageAcrossPagesMySQL/missing_middle_of_second_page
+=== RUN   TestFollowingCoverageAcrossPagesMySQL/missing_second_page_lookahead
+--- PASS: TestFollowingCoverageAcrossPagesMySQL (0.11s)
+    --- PASS: TestFollowingCoverageAcrossPagesMySQL/complete (0.02s)
+    --- PASS: TestFollowingCoverageAcrossPagesMySQL/missing_middle_of_second_page (0.02s)
+    --- PASS: TestFollowingCoverageAcrossPagesMySQL/missing_second_page_lookahead (0.02s)
+=== RUN   TestFollowingCandidateWindowSnapshotMySQL
+--- PASS: TestFollowingCandidateWindowSnapshotMySQL (0.13s)
+=== RUN   TestFollowingHybridMySQL
+--- PASS: TestFollowingHybridMySQL (0.06s)
+PASS
+ok  	feedsystem_video_go/internal/feed	0.410s
+
+=== snapshot.log ===
+Commit during active SELECT: [90211 90212 90213]; next SELECT: [90211 90213 90214]
+
+=== full-go-test.log ===
+ok  	feedsystem_video_go/cmd	0.027s
+?   	feedsystem_video_go/cmd/worker	[no test files]
+?   	feedsystem_video_go/internal/account	[no test files]
+?   	feedsystem_video_go/internal/apierror	[no test files]
+?   	feedsystem_video_go/internal/auth	[no test files]
+?   	feedsystem_video_go/internal/config	[no test files]
+?   	feedsystem_video_go/internal/db	[no test files]
+ok  	feedsystem_video_go/internal/feed	6.936s
+?   	feedsystem_video_go/internal/feedindex	[no test files]
+?   	feedsystem_video_go/internal/http	[no test files]
+?   	feedsystem_video_go/internal/message	[no test files]
+?   	feedsystem_video_go/internal/middleware/jwt	[no test files]
+?   	feedsystem_video_go/internal/middleware/rabbitmq	[no test files]
+?   	feedsystem_video_go/internal/middleware/ratelimit	[no test files]
+ok  	feedsystem_video_go/internal/middleware/redis	0.188s
+ok  	feedsystem_video_go/internal/observability	0.002s
+?   	feedsystem_video_go/internal/social	[no test files]
+ok  	feedsystem_video_go/internal/video	0.164s
+ok  	feedsystem_video_go/internal/worker	0.004s

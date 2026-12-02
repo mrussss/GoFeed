@@ -51,11 +51,14 @@ func (f *FeedService) followingVideos(ctx context.Context, count int, cursor *Ti
 	}
 
 	candidates := mergeFollowingCandidates(sources, count)
-	videos, err := f.loadFollowingCandidates(ctx, viewerID, candidates)
+	videos, extra, err := f.loadFollowingCandidates(ctx, viewerID, candidates, count, cursor)
 	if err != nil {
 		return nil, err
 	}
 	if len(videos) == count {
+		if extra {
+			return f.followingFromMySQL(ctx, count, viewerID, cursor)
+		}
 		return videos, nil
 	}
 
@@ -74,22 +77,26 @@ func (f *FeedService) followingFromMySQL(ctx context.Context, count int, viewerI
 	})
 }
 
-func (f *FeedService) loadFollowingCandidates(ctx context.Context, viewerID uint, candidates []TimeCursor) ([]*video.Video, error) {
+func (f *FeedService) loadFollowingCandidates(ctx context.Context, viewerID uint, candidates []TimeCursor, count int, cursor *TimeCursor) ([]*video.Video, bool, error) {
 	if len(candidates) == 0 {
-		return nil, nil
+		return nil, false, nil
 	}
 	ids := make([]uint, 0, len(candidates))
 	for _, candidate := range candidates {
 		ids = append(ids, candidate.ID)
 	}
-	// Cached entities can outlive deletion. Check existence, the current
-	// follow relation and the indexed timestamp using just two columns.
+	var boundary *TimeCursor
+	if len(candidates) == count {
+		boundary = &candidates[count-1]
+	}
+	// Read the current follow relation and timestamps before using cached entities.
 	times, err := readFeedMySQL(ctx, func(queryCtx context.Context) (map[uint]int64, error) {
-		return f.repo.followingCandidateTimes(queryCtx, viewerID, ids)
+		return f.repo.followingCandidateTimes(queryCtx, viewerID, ids, cursor, boundary)
 	})
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
+	extra := len(times) > len(candidates)
 	ids = ids[:0]
 	for _, candidate := range candidates {
 		if timestamp, ok := times[candidate.ID]; ok && timestamp == candidate.Time.UnixMilli() {
@@ -100,7 +107,7 @@ func (f *FeedService) loadFollowingCandidates(ctx context.Context, viewerID uint
 	}
 	videos, err := f.GetVideoByIDs(ctx, ids)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	byID := make(map[uint]*video.Video, len(videos))
 	for _, v := range videos {
@@ -108,7 +115,7 @@ func (f *FeedService) loadFollowingCandidates(ctx context.Context, viewerID uint
 			byID[v.ID] = v
 		}
 	}
-	return buildOrderedResult(ids, byID), nil
+	return buildOrderedResult(ids, byID), extra, nil
 }
 
 func mergeFollowingCandidates(sources [][]string, count int) []TimeCursor {

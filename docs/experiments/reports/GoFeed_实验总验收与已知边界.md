@@ -5,11 +5,11 @@
 | 日期 | 2026-11-22（报告归档） |
 | 代码版本 | `33e3cfa`，后端与 `689490b` 一致 |
 | 范围 | 三项改造证据、混合策略成本、关注规模与正确性复现 |
-| 类型与结论 | 分发写放大和点赞热点降本有直接证据，关注流满页可能漏掉未入索引的新视频。 |
+| 类型与结论 | 分发写放大和点赞热点降本有直接证据，归档实验复现了原关注流的满页漏项。 |
 
 本次基准为 `main` 的 `33e3cfa8a40e9415f24efd28f052964b1be7fd93`，GitHub `refs/heads/main` 返回同一 SHA。基准的后端与 `689490bbfbf7360690aefb22c2243c372fbcc3eb` 一致。本次新增实验测试、证据和忽略规则，保留人工审核。
 
-**可以开始简历定稿。** 混合分发的写放大与可靠点赞的热点降本可冻结。读侧的缓存、超时和回源治理已有面试证据，Following 的全量分页正确性需要修复后才能验收。
+**可以开始简历定稿。** 混合分发的写放大与可靠点赞的热点降本可冻结。读侧的缓存、超时和回源治理已有面试证据，Following 满页漏项已在后续专项通过回归。 [Following 候选完整性优化与验收](GoFeed_Following候选完整性优化与验收.md)
 
 ## 1. 环境与输入
 
@@ -19,7 +19,7 @@
 | --- | --- | --- | --- | --- | --- |
 | 混合分发 | 低粉作者写粉丝 Inbox，高粉作者只写 Author Outbox。首次 10,000 分流，Push 达 11,000 转 Pull，Pull 降至 9,000 转 Push。发布事务固化策略，重投沿用快照。 | [配置](../../../backend/internal/config/loadconfig.go#L29)、[作者锁与状态机](../../../backend/internal/video/author_feed.go#L29)、[发布事务](../../../backend/internal/video/video_service.go#L41)、[Relay](../../../backend/internal/worker/outboxworker.go#L36)、[分发与隔离](../../../backend/internal/worker/following_fanout.go) | 公开 CSV 记录 14 次单事件成本测量，集成用例覆盖重投及隔离。本次补两类混合负载。 | 可以量化写放大和候选索引内存。 | 阈值最优性、并发发布和真实图谱未验证。Following 历史覆盖缺口见 C。 |
 | 可靠点赞 | 202 持久受理、服务端 Revision、单 Relay 逐条 Confirm 并批量标记、按视频四分区、应用真实状态变化、提交后失效缓存并 ACK。 | [受理与批量事务](../../../backend/internal/video/like_repo.go#L90)、[路由](../../../backend/internal/middleware/rabbitmq/commandMQ.go#L40)、[Relay](../../../backend/internal/worker/commandrelay.go#L39)、[Worker](../../../backend/internal/worker/likebatchworker.go#L37) | [36 轮 S0–S3](../../perf-evidence/historical/like-worker-rounds.csv)、[正式版三场景各一轮](../../perf-evidence/historical/like-s3-acceptance.json)、[A2-1 单次配对](../../perf-evidence/historical/like-a2.json)、故障与重投用例。 | 可以量化隔离 Worker 的 SQL/ACK 和事务 P95，以及 50 HTTP RPS 下 Relay 标记成本。 | 单分区饱和点、HTTP 最大容量和 HTTP 尾延迟改善尚未建立。 |
-| Feed 读取与治理 | 多路归并、复合游标、批量组装、L1/Redis/MySQL、Singleflight。API 16/8 连接池及回源查询预算。 | [Following](../../../backend/internal/feed/following.go#L11)、[游标和查询](../../../backend/internal/feed/repo.go)、[缓存](../../../backend/internal/feed/service.go#L36)、[预算](../../../backend/internal/feed/read_budget.go)、[连接池](../../../backend/cmd/main.go#L29) | [模块 4](GoFeed_模块4_MySQL连接池与Feed预算专项实验.md)、[模块 6](GoFeed_Feed读取改造与验收.md)、历史最终后端专项、本次 6 轮及 SQL 分页基准。 | 可以描述连接周转、容量边界和故障治理。 | 满页缓存能漏过更靠前的历史视频。修复后需要复跑断言并确认新增 SQL 开销。 |
+| Feed 读取与治理 | 多路归并、复合游标、批量组装、L1/Redis/MySQL、Singleflight。API 16/8 连接池及回源查询预算。 | [Following](../../../backend/internal/feed/following.go#L11)、[游标和查询](../../../backend/internal/feed/repo.go)、[缓存](../../../backend/internal/feed/service.go#L36)、[预算](../../../backend/internal/feed/read_budget.go)、[连接池](../../../backend/cmd/main.go#L29) | [模块 4](GoFeed_模块4_MySQL连接池与Feed预算专项实验.md)、[模块 6](GoFeed_Feed读取改造与验收.md)、历史最终后端专项、本次 6 轮及 SQL 分页基准。 | 可以描述连接周转、容量边界和故障治理。 | 修复前满页缓存可漏掉更靠前的视频。后续专项通过分页回归，并测量了核验 SQL 开销。 |
 
 #### 正式实现、历史构建与候选
 
@@ -69,6 +69,8 @@ Hybrid 在两种负载都比 Pure Push 少 **92.3%** 候选写命令。写多场
 
 ### C. 大关注规模与分页边界
 
+**后续验收（2026-12-02）。** 本节保留修复前的规模数据和失败复现。候选完整性检查现已通过严格回归，最终采用单条范围查询。A/B 取舍、MySQL 开销和并发可见性见专项报告。 [Following 候选完整性优化与验收](GoFeed_Following候选完整性优化与验收.md)
+
 #### 最终后端实测
 
 每格 1 轮，合计 6 轮，轮内约 8 秒。每位作者三条视频，混合 Inbox 和 Outbox，Inbox 裁到 1,000。正式 16/8 连接池、50 ms Redis 期限与回源 Semaphore，测试会话启用 Prepared Statement。通过原 Following HTTP handler 的进程内请求记录器，以固定读者 ID 模拟 1 或 10 VU，省去 JWT 和网络开销。每轮用独立 SQL 排序预检首三页，使用真实响应游标串联。计时轮重复首屏并验证每个 200 的 IDs、顺序、游标和 `has_more`。历史最终后端 5,000/10,000 作者、10 VU 已有各两轮 50 ms k6 实测，因此未追加本次轮次。 [本次逐轮 CSV](../../perf-evidence/measured/following-scale-rounds.csv)
@@ -115,7 +117,7 @@ Pipeline 均值来自 go-redis 执行 Hook，覆盖写入及响应解码，命�
 | --- | --- | --- |
 | 混合分发 | 写放大与策略震荡是真实矛盾。源码、状态机、实际 MQ 和候选写入指标足以讲清阈值、快照、隔离与业务成本，支持 10 分钟追问。 | **可以冻结，无须继续开发。** Following 的全量读正确性由亮点三单独验收。 |
 | 可靠点赞 | 可深入解释 202、Revision、Confirm 后重投、同视频行竞争、批量 SQL、缓存失效与 ACK。历史配对、正式复测及故障证据支撑 10 分钟面试。 | **可以冻结，无须继续开发。** |
-| Feed 读取与治理 | 可讲多路归并、游标、缓存击穿、回源隔离与共享池竞争，证据足够支撑 10 分钟追问。当前分页缺项直接影响结果完整性。 | **需要补一个明确的正确性修复。** |
+| Feed 读取与治理 | 可讲多路归并、游标、缓存击穿、回源隔离与共享池竞争，证据足够支撑 10 分钟追问。修复前的分页缺项直接影响结果完整性。 | 后续专项已完成正确性回归与开销验证。 |
 
 #### 每项建议数字
 
@@ -123,4 +125,4 @@ Pipeline 均值来自 go-redis 执行 Hook，覆盖写入及响应解码，命�
 2. **可靠点赞。** 隔离单视频热点输入 **800 commands/s**，S0/S3 各三轮，显式 SQL/ACK 中位 **2.053 → 0.089**，事务 P95 中位 **93.36 → 28.73 ms**。SQL/ACK 范围为 2.0521–2.0562 对 0.0870–0.0888，事务 P95 范围为 86.14–103.52 对 28.43–29.01 ms。显式 SQL 不计事务边界。正式 S3 单轮 798.45 ACK/s 并对账 60,000 命令。可选 50 HTTP RPS、8 秒预热、30 秒 mixed 单配对中，Relay 标记 SQL **1,351 → 32**，活跃发布 31.08 → 84.21 条/s。活跃发布排除轮询空闲，优化轮 HTTP P99 升高，不能认为 HTTP 尾延迟改善。
 3. **Feed 读取与治理。** 历史模块 4 的 Following 10 VU、暖首屏、20 秒连接池对照各三轮。在同一历史预算范围下，默认池改为 16/8，新建连接数中位 **10,030 → 13**，成功请求 P95 **18.41 → 11.70 ms**。支持连接周转的局部决策，简历应明确实验范围。大关注规模的单轮数字可用作面试边界，避免用旧模块 6 数据概括最终代码性能。
 
-简历可以定稿，三条分别聚焦写放大、热点 SQL 开销、故障和数据库保护。Following 的全量分页一致性等待最小修复及回归。
+简历可以定稿，三条分别聚焦写放大、热点 SQL 开销、故障和数据库保护。Following 满页漏项的修复和验证收录在后续专项。 [Following 候选完整性优化与验收](GoFeed_Following候选完整性优化与验收.md)

@@ -48,9 +48,12 @@ func (repo *FeedRepository) ListLikesCountWithCursor(ctx context.Context, limit 
 }
 
 func (repo *FeedRepository) followingVideos(ctx context.Context, viewerAccountID uint) *gorm.DB {
-	following := repo.db.WithContext(ctx).Model(&social.Social{}).
-		Select("vlogger_id").Where("follower_id = ?", viewerAccountID)
+	following := repo.followedAuthors(ctx, viewerAccountID).Select("vlogger_id")
 	return repo.db.WithContext(ctx).Model(&video.Video{}).Where("author_id IN (?)", following)
+}
+
+func (repo *FeedRepository) followedAuthors(ctx context.Context, viewerID uint) *gorm.DB {
+	return repo.db.WithContext(ctx).Model(&social.Social{}).Where("follower_id = ?", viewerID)
 }
 
 func (repo *FeedRepository) ListByFollowing(ctx context.Context, limit int, viewerAccountID uint, cursor *TimeCursor) ([]*video.Video, error) {
@@ -60,16 +63,38 @@ func (repo *FeedRepository) ListByFollowing(ctx context.Context, limit int, view
 	return videos, err
 }
 
-func (repo *FeedRepository) followingCandidateTimes(ctx context.Context, viewerAccountID uint, ids []uint) (map[uint]int64, error) {
+func (repo *FeedRepository) followingCandidateWindow(ctx context.Context, viewerID uint, cursor *TimeCursor, boundary TimeCursor, limit int) *gorm.DB {
+	query := repo.followingVideos(ctx, viewerID).Select("id", "create_time")
+	if cursor == nil {
+		// The first page has no upper time bound. Start with the viewer's follows
+		// to avoid scanning newer videos across all authors on a sparse feed.
+		// The author/time index also covers the video ID via the primary key.
+		following := repo.followedAuthors(ctx, viewerID).Select("/*+ QB_NAME(following) */ vlogger_id")
+		query = repo.db.WithContext(ctx).Table("videos FORCE INDEX (idx_videos_author_time)").
+			Select("/*+ JOIN_ORDER(socials@following, videos) */ id, create_time").Where("author_id IN (?)", following)
+	}
+	return applyTimeCursor(query, cursor).
+		Where("(create_time > ?) OR (create_time = ? AND id >= ?)", boundary.Time, boundary.Time, boundary.ID).Limit(limit)
+}
+
+func (repo *FeedRepository) followingCandidateTimes(ctx context.Context, viewerID uint, ids []uint, cursor, boundary *TimeCursor) (map[uint]int64, error) {
 	var matches []struct {
 		ID         uint
 		CreateTime time.Time
 	}
-	err := repo.followingVideos(ctx, viewerAccountID).Select("id", "create_time").
-		Where("id IN ?", ids).Find(&matches).Error
-	if err != nil {
+	var query *gorm.DB
+	if boundary == nil {
+		query = repo.followingVideos(ctx, viewerID).Select("id", "create_time").Where("id IN ?", ids)
+	} else {
+		// Include the lookahead itself. One extra row proves a gap, otherwise
+		// the result contains every row needed to validate the indexed prefix.
+		query = repo.followingCandidateWindow(ctx, viewerID, cursor, *boundary, len(ids)+1)
+	}
+
+	if err := query.Find(&matches).Error; err != nil {
 		return nil, err
 	}
+
 	times := make(map[uint]int64, len(matches))
 	for _, match := range matches {
 		times[match.ID] = match.CreateTime.UnixMilli()

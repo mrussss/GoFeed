@@ -1,0 +1,267 @@
+=== fresh-A-explain.txt ===
+SELECT `id`,`create_time` FROM `videos` WHERE author_id IN (SELECT `vlogger_id` FROM `socials` WHERE follower_id = 110001) ORDER BY create_time DESC, id DESC LIMIT 1 OFFSET 10
+
+-> Limit/Offset: 1/10 row(s)  (cost=13534 rows=1) (actual time=20.7..20.7 rows=1 loops=1)
+    -> Nested loop inner join  (cost=13534 rows=30076) (actual time=20.7..20.7 rows=11 loops=1)
+        -> Sort: videos.create_time DESC, videos.id DESC  (cost=3008 rows=30076) (actual time=6.1..7.04 rows=28511 loops=1)
+            -> Index scan on videos using idx_videos_author_time  (cost=3008 rows=30076) (actual time=0.0213..3.04 rows=30000 loops=1)
+        -> Single-row covering index lookup on socials using idx_social_follower_vlogger (follower_id=110001, vlogger_id=videos.author_id)  (cost=0.25 rows=1) (actual time=422e-6..422e-6 rows=386e-6 loops=28511)
+
+=== fresh-A-hinted-explain.txt ===
+SELECT /*+ JOIN_ORDER(socials@following, videos) */ `id`,`create_time` FROM `videos` FORCE INDEX (idx_videos_author_time) WHERE author_id IN (SELECT /*+ QB_NAME(following) */ `vlogger_id` FROM `socials` WHERE follower_id = 110001) ORDER BY create_time DESC, id DESC LIMIT 1 OFFSET 10
+
+-> Limit/Offset: 1/10 row(s)  (actual time=1.3..1.3 rows=1 loops=1)
+    -> Sort: videos.create_time DESC, videos.id DESC, limit input to 11 row(s) per chunk  (actual time=1.3..1.3 rows=11 loops=1)
+        -> Stream results  (cost=1.51e+6 rows=15e+6) (actual time=0.051..1.15 rows=1500 loops=1)
+            -> Nested loop inner join  (cost=1.51e+6 rows=15e+6) (actual time=0.0397..0.856 rows=1500 loops=1)
+                -> Covering index lookup on socials using idx_social_follower_vlogger (follower_id=110001)  (cost=50.6 rows=500) (actual time=0.0309..0.0867 rows=500 loops=1)
+                -> Covering index lookup on videos using idx_videos_author_time (author_id=socials.vlogger_id)  (cost=28.2 rows=30076) (actual time=0.00105..0.00136 rows=3 loops=500)
+
+=== analyzed-A-explain.txt ===
+SELECT `id`,`create_time` FROM `videos` WHERE author_id IN (SELECT `vlogger_id` FROM `socials` WHERE follower_id = 110001) ORDER BY create_time DESC, id DESC LIMIT 1 OFFSET 10
+
+-> Limit/Offset: 1/10 row(s)  (actual time=1.09..1.09 rows=1 loops=1)
+    -> Sort: videos.create_time DESC, videos.id DESC, limit input to 11 row(s) per chunk  (actual time=1.09..1.09 rows=11 loops=1)
+        -> Stream results  (cost=327 rows=1511) (actual time=0.0296..0.906 rows=1500 loops=1)
+            -> Nested loop inner join  (cost=327 rows=1511) (actual time=0.0273..0.752 rows=1500 loops=1)
+                -> Covering index lookup on socials using idx_social_follower_vlogger (follower_id=110001)  (cost=50.6 rows=500) (actual time=0.0203..0.0785 rows=500 loops=1)
+                -> Covering index lookup on videos using idx_videos_author_time (author_id=socials.vlogger_id)  (cost=0.252 rows=3.02) (actual time=853e-6..0.00117 rows=3 loops=500)
+
+=== analyzed-A-no-index-explain.txt ===
+SELECT `id`,`create_time` FROM `videos` IGNORE INDEX (idx_videos_author_time) WHERE author_id IN (SELECT `vlogger_id` FROM `socials` WHERE follower_id = 110001) ORDER BY create_time DESC, id DESC LIMIT 1 OFFSET 10
+
+-> Limit/Offset: 1/10 row(s)  (actual time=2.01..2.01 rows=1 loops=1)
+    -> Sort: videos.create_time DESC, videos.id DESC, limit input to 11 row(s) per chunk  (actual time=2..2.01 rows=11 loops=1)
+        -> Stream results  (cost=599 rows=1566) (actual time=0.0356..1.84 rows=1500 loops=1)
+            -> Nested loop inner join  (cost=599 rows=1566) (actual time=0.032..1.64 rows=1500 loops=1)
+                -> Covering index lookup on socials using idx_social_follower_vlogger (follower_id=110001)  (cost=50.6 rows=500) (actual time=0.0182..0.0779 rows=500 loops=1)
+                -> Index lookup on videos using idx_videos_author_id (author_id=socials.vlogger_id)  (cost=0.784 rows=3.13) (actual time=0.0026..0.00294 rows=3 loops=500)
+
+=== analyzed-B-explain.txt ===
+SELECT /*+ JOIN_ORDER(socials@following, videos) */ id FROM videos FORCE INDEX (idx_videos_author_time) WHERE author_id IN (SELECT /*+ QB_NAME(following) */ vlogger_id FROM `socials` WHERE follower_id = 110001) AND ((create_time > '2026-11-07 00:45:00.619') OR (create_time = '2026-11-07 00:45:00.619' AND id > 201489)) AND id NOT IN (201499,201498,201497,201496,201495,201494,201493,201492,201491,201490,201489) LIMIT 1
+
+-> Limit: 1 row(s)  (cost=327 rows=1) (actual time=0.723..0.723 rows=0 loops=1)
+    -> Nested loop inner join  (cost=327 rows=252) (actual time=0.723..0.723 rows=0 loops=1)
+        -> Covering index lookup on socials using idx_social_follower_vlogger (follower_id=110001)  (cost=50.6 rows=500) (actual time=0.0173..0.067 rows=500 loops=1)
+        -> Filter: (((videos.create_time > TIMESTAMP'2026-11-07 00:45:00.619') or ((videos.create_time = TIMESTAMP'2026-11-07 00:45:00.619') and (videos.id > 201489))) and (videos.id not in (201499,201498,201497,201496,201495,201494,201493,201492,201491,201490,201489)))  (cost=0.252 rows=0.504) (actual time=0.00123..0.00123 rows=0 loops=500)
+            -> Covering index lookup on videos using idx_videos_author_time (author_id=socials.vlogger_id)  (cost=0.252 rows=3.02) (actual time=718e-6..989e-6 rows=3 loops=500)
+
+=== page2-A-explain.txt ===
+SELECT `id`,`create_time` FROM `videos` WHERE author_id IN (SELECT `vlogger_id` FROM `socials` WHERE follower_id = 110001) AND ((create_time < '2026-11-07 00:45:00.619') OR (create_time = '2026-11-07 00:45:00.619' AND id < 201490)) ORDER BY create_time DESC, id DESC LIMIT 1 OFFSET 10
+
+-> Limit/Offset: 1/10 row(s)  (actual time=0.98..0.98 rows=1 loops=1)
+    -> Sort: videos.create_time DESC, videos.id DESC, limit input to 11 row(s) per chunk  (actual time=0.979..0.979 rows=11 loops=1)
+        -> Stream results  (cost=327 rows=74.5) (actual time=0.0298..0.84 rows=1490 loops=1)
+            -> Nested loop inner join  (cost=327 rows=74.5) (actual time=0.0289..0.702 rows=1490 loops=1)
+                -> Covering index lookup on socials using idx_social_follower_vlogger (follower_id=110001)  (cost=50.6 rows=500) (actual time=0.0147..0.0635 rows=500 loops=1)
+                -> Filter: ((videos.create_time < TIMESTAMP'2026-11-07 00:45:00.619') or ((videos.create_time = TIMESTAMP'2026-11-07 00:45:00.619') and (videos.id < 201490)))  (cost=0.252 rows=0.149) (actual time=730e-6..0.00112 rows=2.98 loops=500)
+                    -> Covering index lookup on videos using idx_videos_author_time (author_id=socials.vlogger_id)  (cost=0.252 rows=3.02) (actual time=651e-6..914e-6 rows=3 loops=500)
+
+=== page2-B-explain.txt ===
+SELECT id FROM videos WHERE author_id IN (SELECT vlogger_id FROM socials WHERE follower_id = 110001) AND ((create_time < '2026-11-07 00:45:00.619') OR (create_time = '2026-11-07 00:45:00.619' AND id < 201490)) AND ((create_time > '2026-11-07 00:45:00.616') OR (create_time = '2026-11-07 00:45:00.616' AND id > 201479)) AND id NOT IN (201489,201488,201487,201486,201485,201484,201483,201482,201481,201480,201479) LIMIT 1
+
+-> Limit: 1 row(s)  (cost=29.2 rows=1) (actual time=0.0266..0.0266 rows=0 loops=1)
+    -> Nested loop inner join  (cost=29.2 rows=29) (actual time=0.0262..0.0262 rows=0 loops=1)
+        -> Index range scan on videos using idx_videos_create_time over (create_time = '2026-11-07 00:45:00.619' AND id < 201479) OR (create_time = '2026-11-07 00:45:00.619' AND 201479 < id < 201480) OR (22 more), with index condition: (((videos.create_time < TIMESTAMP'2026-11-07 00:45:00.619') or ((videos.create_time = TIMESTAMP'2026-11-07 00:45:00.619') and (videos.id < 201490))) and ((videos.create_time > TIMESTAMP'2026-11-07 00:45:00.616') or ((videos.create_time = TIMESTAMP'2026-11-07 00:45:00.616') and (videos.id > 201479))) and (videos.id not in (201489,201488,201487,201486,201485,201484,201483,201482,201481,201480,201479)))  (cost=19.1 rows=29) (actual time=0.0256..0.0256 rows=0 loops=1)
+        -> Single-row covering index lookup on socials using idx_social_follower_vlogger (follower_id=110001, vlogger_id=videos.author_id)  (cost=0.253 rows=1) (never executed)
+
+=== indexes.txt ===
+@@version
+8.0.46-0ubuntu0.22.04.5
+Table	Non_unique	Key_name	Seq_in_index	Column_name	Collation	Cardinality	Sub_part	Packed	Null	Index_type	Comment	Index_comment	Visible	Expression
+videos	0	PRIMARY	1	id	A	30226	NULL	NULL		BTREE			YES	NULL
+videos	1	idx_videos_author_time	1	author_id	A	10000	NULL	NULL		BTREE			YES	NULL
+videos	1	idx_videos_author_time	2	create_time	D	10000	NULL	NULL	YES	BTREE			YES	NULL
+videos	1	idx_videos_create_time	1	create_time	D	9704	NULL	NULL	YES	BTREE			YES	NULL
+videos	1	idx_videos_popularity_time_id	1	popularity	D	1	NULL	NULL		BTREE			YES	NULL
+videos	1	idx_videos_popularity_time_id	2	create_time	D	10000	NULL	NULL	YES	BTREE			YES	NULL
+videos	1	idx_videos_likes_count_id	1	likes_count	D	1	NULL	NULL		BTREE			YES	NULL
+videos	1	idx_videos_author_id	1	author_id	A	9649	NULL	NULL		BTREE			YES	NULL
+Table	Non_unique	Key_name	Seq_in_index	Column_name	Collation	Cardinality	Sub_part	Packed	Null	Index_type	Comment	Index_comment	Visible	Expression
+socials	0	PRIMARY	1	id	A	15708	NULL	NULL		BTREE			YES	NULL
+socials	0	idx_social_follower_vlogger	1	follower_id	A	3	NULL	NULL		BTREE			YES	NULL
+socials	0	idx_social_follower_vlogger	2	vlogger_id	A	15500	NULL	NULL		BTREE			YES	NULL
+socials	1	idx_social_follower	1	follower_id	A	3	NULL	NULL		BTREE			YES	NULL
+socials	1	idx_social_vlogger	1	vlogger_id	A	10000	NULL	NULL		BTREE			YES	NULL
+
+=== B-fresh-plan.txt ===
+-> Limit: 1 row(s)  (cost=328 rows=1) (actual time=0.695..0.695 rows=0 loops=1)
+    -> Nested loop inner join  (cost=328 rows=252) (actual time=0.695..0.695 rows=0 loops=1)
+        -> Covering index lookup on socials using idx_social_follower_vlogger (follower_id=110001)  (cost=50.6 rows=500) (actual time=0.0176..0.064 rows=500 loops=1)
+        -> Filter: (((videos.create_time > TIMESTAMP'2026-11-07 00:45:00.619') or ((videos.create_time = TIMESTAMP'2026-11-07 00:45:00.619') and (videos.id > 201489))) and (videos.id not in (201499,201498,201497,201496,201495,201494,201493,201492,201491,201490,201489)))  (cost=0.252 rows=0.504) (actual time=0.00119..0.00119 rows=0 loops=500)
+            -> Covering index lookup on videos using idx_videos_author_time (author_id=socials.vlogger_id)  (cost=0.252 rows=3.03) (actual time=714e-6..960e-6 rows=3 loops=500)
+
+=== merged-fresh-plan.txt ===
+-> Nested loop inner join  (cost=8.82 rows=11) (actual time=0.0161..0.028 rows=11 loops=1)
+    -> Filter: (videos.id in (201499,201498,201497,201496,201495,201494,201493,201492,201491,201490,201489))  (cost=4.97 rows=11) (actual time=0.0115..0.0186 rows=11 loops=1)
+        -> Index range scan on videos using PRIMARY over (id = 201489) OR (id = 201490) OR (9 more)  (cost=4.97 rows=11) (actual time=0.0108..0.017 rows=11 loops=1)
+    -> Single-row covering index lookup on socials using idx_social_follower_vlogger (follower_id=110001, vlogger_id=videos.author_id)  (cost=0.259 rows=1) (actual time=636e-6..652e-6 rows=1 loops=11)
+-> Select #2 (subquery in projection; run only once)
+    -> Limit: 1 row(s)  (cost=328 rows=1) (actual time=0.651..0.651 rows=0 loops=1)
+        -> Nested loop inner join  (cost=328 rows=252) (actual time=0.65..0.65 rows=0 loops=1)
+            -> Covering index lookup on socials using idx_social_follower_vlogger (follower_id=110001)  (cost=50.6 rows=500) (actual time=0.00956..0.0527 rows=500 loops=1)
+            -> Filter: (((videos.create_time > TIMESTAMP'2026-11-07 00:45:00.619') or ((videos.create_time = TIMESTAMP'2026-11-07 00:45:00.619') and (videos.id > 201489))) and (videos.id not in (201499,201498,201497,201496,201495,201494,201493,201492,201491,201490,201489)))  (cost=0.252 rows=0.504) (actual time=0.00112..0.00112 rows=0 loops=500)
+                -> Covering index lookup on videos using idx_videos_author_time (author_id=socials.vlogger_id)  (cost=0.252 rows=3.03) (actual time=664e-6..904e-6 rows=3 loops=500)
+
+=== merged-plan.txt ===
+-> Nested loop inner join  (cost=8.82 rows=11) (actual time=0.0152..0.0266 rows=11 loops=1)
+    -> Filter: (videos.id in (201499,201498,201497,201496,201495,201494,201493,201492,201491,201490,201489))  (cost=4.97 rows=11) (actual time=0.0102..0.0169 rows=11 loops=1)
+        -> Index range scan on videos using PRIMARY over (id = 201489) OR (id = 201490) OR (9 more)  (cost=4.97 rows=11) (actual time=0.00968..0.0156 rows=11 loops=1)
+    -> Single-row covering index lookup on socials using idx_social_follower_vlogger (follower_id=110001, vlogger_id=videos.author_id)  (cost=0.259 rows=1) (actual time=686e-6..702e-6 rows=1 loops=11)
+-> Select #2 (subquery in projection; run only once)
+    -> Limit: 1 row(s)  (cost=327 rows=1) (actual time=0.679..0.679 rows=0 loops=1)
+        -> Nested loop inner join  (cost=327 rows=252) (actual time=0.679..0.679 rows=0 loops=1)
+            -> Covering index lookup on socials using idx_social_follower_vlogger (follower_id=110001)  (cost=50.6 rows=500) (actual time=0.0097..0.0559 rows=500 loops=1)
+            -> Filter: (((videos.create_time > TIMESTAMP'2026-11-07 00:45:00.619') or ((videos.create_time = TIMESTAMP'2026-11-07 00:45:00.619') and (videos.id > 201489))) and (videos.id not in (201499,201498,201497,201496,201495,201494,201493,201492,201491,201490,201489)))  (cost=0.252 rows=0.504) (actual time=0.00117..0.00117 rows=0 loops=500)
+                -> Covering index lookup on videos using idx_videos_author_time (author_id=socials.vlogger_id)  (cost=0.252 rows=3.02) (actual time=699e-6..945e-6 rows=3 loops=500)
+
+=== window-first-plan.txt ===
+SELECT /*+ JOIN_ORDER(socials@following, videos) */ id, create_time FROM videos FORCE INDEX (idx_videos_author_time) WHERE author_id IN (SELECT /*+ QB_NAME(following) */ vlogger_id FROM `socials` WHERE follower_id = 110001) AND ((create_time > '2026-11-07 00:45:00.619') OR (create_time = '2026-11-07 00:45:00.619' AND id >= 201489)) LIMIT 12
+
+-> Limit: 12 row(s)  (cost=327 rows=12) (actual time=0.813..0.818 rows=11 loops=1)
+    -> Nested loop inner join  (cost=327 rows=504) (actual time=0.812..0.817 rows=11 loops=1)
+        -> Covering index lookup on socials using idx_social_follower_vlogger (follower_id=110001)  (cost=50.6 rows=500) (actual time=0.0175..0.0656 rows=500 loops=1)
+        -> Filter: ((videos.create_time > TIMESTAMP'2026-11-07 00:45:00.619') or ((videos.create_time = TIMESTAMP'2026-11-07 00:45:00.619') and (videos.id >= 201489)))  (cost=0.252 rows=1.01) (actual time=0.00133..0.00133 rows=0.022 loops=500)
+            -> Covering index lookup on videos using idx_videos_author_time (author_id=socials.vlogger_id)  (cost=0.252 rows=3.02) (actual time=857e-6..0.00111 rows=3 loops=500)
+
+=== window-second-plan.txt ===
+SELECT id,create_time FROM videos WHERE author_id IN
+(SELECT vlogger_id FROM socials WHERE follower_id = 110001)
+AND (create_time < '2026-11-07 00:45:00.619' OR (create_time = '2026-11-07 00:45:00.619' AND id < 201490))
+AND (create_time > '2026-11-07 00:45:00.616' OR (create_time = '2026-11-07 00:45:00.616' AND id >= 201479))
+LIMIT 12
+
+-> Limit: 12 row(s)  (cost=9.56 rows=11) (actual time=0.0248..0.0433 rows=11 loops=1)
+    -> Nested loop inner join  (cost=9.56 rows=11) (actual time=0.0243..0.0423 rows=11 loops=1)
+        -> Index range scan on videos using idx_videos_create_time over (create_time = '2026-11-07 00:45:00.619' AND id < 201490) OR ('2026-11-07 00:45:00.619' < create_time < '2026-11-07 00:45:00.616') OR (create_time = '2026-11-07 00:45:00.616' AND 201479 <= id), with index condition: (((videos.create_time < TIMESTAMP'2026-11-07 00:45:00.619') or ((videos.create_time = TIMESTAMP'2026-11-07 00:45:00.619') and (videos.id < 201490))) and ((videos.create_time > TIMESTAMP'2026-11-07 00:45:00.616') or ((videos.create_time = TIMESTAMP'2026-11-07 00:45:00.616') and (videos.id >= 201479))))  (cost=5.71 rows=11) (actual time=0.0199..0.0333 rows=11 loops=1)
+        -> Single-row covering index lookup on socials using idx_social_follower_vlogger (follower_id=110001, vlogger_id=videos.author_id)  (cost=0.259 rows=1) (actual time=604e-6..620e-6 rows=1 loops=11)
+
+=== range-b-candidate-points.txt ===
+SELECT id,create_time FROM videos WHERE author_id IN (SELECT vlogger_id FROM socials WHERE follower_id=110001) AND id IN (201499,201498,201497,201496,201495,201494,201493,201492,201491,201490,201489)
+
+-> Nested loop inner join  (cost=8.82 rows=11) (actual time=0.052..0.064 rows=11 loops=1)
+    -> Filter: (videos.id in (201499,201498,201497,201496,201495,201494,201493,201492,201491,201490,201489))  (cost=4.97 rows=11) (actual time=0.0402..0.0476 rows=11 loops=1)
+        -> Index range scan on videos using PRIMARY over (id = 201489) OR (id = 201490) OR (9 more)  (cost=4.97 rows=11) (actual time=0.0392..0.0457 rows=11 loops=1)
+    -> Single-row covering index lookup on socials using idx_social_follower_vlogger (follower_id=110001, vlogger_id=videos.author_id)  (cost=0.259 rows=1) (actual time=726e-6..742e-6 rows=1 loops=11)
+
+
+examined=22.00 avg_ms=0.0903
+Handler_read_first	0
+Handler_read_key	376
+Handler_read_last	0
+Handler_read_next	1
+Handler_read_prev	0
+Handler_read_rnd	0
+Handler_read_rnd_next	0
+
+=== range-narrow-next-or.txt ===
+SELECT id FROM videos WHERE author_id IN (SELECT vlogger_id FROM socials WHERE follower_id = 110001) AND (create_time < '2026-11-07 00:45:00.619' OR (create_time = '2026-11-07 00:45:00.619' AND id < 201490)) AND (create_time > '2026-11-07 00:45:00.616' OR (create_time = '2026-11-07 00:45:00.616' AND id > 201479)) AND id NOT IN (201489,201488,201487,201486,201485,201484,201483,201482,201481,201480,201479) LIMIT 1
+
+-> Limit: 1 row(s)  (cost=29.2 rows=1) (actual time=0.0354..0.0354 rows=0 loops=1)
+    -> Nested loop inner join  (cost=29.2 rows=29) (actual time=0.0349..0.0349 rows=0 loops=1)
+        -> Index range scan on videos using idx_videos_create_time over (create_time = '2026-11-07 00:45:00.619' AND id < 201479) OR (create_time = '2026-11-07 00:45:00.619' AND 201479 < id < 201480) OR (22 more), with index condition: (((videos.create_time < TIMESTAMP'2026-11-07 00:45:00.619') or ((videos.create_time = TIMESTAMP'2026-11-07 00:45:00.619') and (videos.id < 201490))) and ((videos.create_time > TIMESTAMP'2026-11-07 00:45:00.616') or ((videos.create_time = TIMESTAMP'2026-11-07 00:45:00.616') and (videos.id > 201479))) and (videos.id not in (201489,201488,201487,201486,201485,201484,201483,201482,201481,201480,201479)))  (cost=19.1 rows=29) (actual time=0.0343..0.0343 rows=0 loops=1)
+        -> Single-row covering index lookup on socials using idx_social_follower_vlogger (follower_id=110001, vlogger_id=videos.author_id)  (cost=0.253 rows=1) (never executed)
+
+
+examined=0.00 avg_ms=0.1871
+Handler_read_first	0
+Handler_read_key	601
+Handler_read_last	0
+Handler_read_next	1
+Handler_read_prev	0
+Handler_read_rnd	0
+Handler_read_rnd_next	0
+
+=== range-narrow-next-tuple.txt ===
+SELECT id FROM videos WHERE author_id IN (SELECT vlogger_id FROM socials WHERE follower_id = 110001) AND (create_time, id) < ('2026-11-07 00:45:00.619', 201490) AND (create_time, id) > ('2026-11-07 00:45:00.616', 201479) AND id NOT IN (201489,201488,201487,201486,201485,201484,201483,201482,201481,201480,201479) LIMIT 1
+
+-> Limit: 1 row(s)  (cost=327 rows=1) (actual time=0.986..0.986 rows=0 loops=1)
+    -> Nested loop inner join  (cost=327 rows=830) (actual time=0.986..0.986 rows=0 loops=1)
+        -> Covering index lookup on socials using idx_social_follower_vlogger (follower_id=110001)  (cost=50.6 rows=500) (actual time=0.0174..0.0719 rows=500 loops=1)
+        -> Filter: (((videos.create_time,videos.id) < ('2026-11-07 00:45:00.619',201490)) and ((videos.create_time,videos.id) > ('2026-11-07 00:45:00.616',201479)) and (videos.id not in (201489,201488,201487,201486,201485,201484,201483,201482,201481,201480,201479)))  (cost=0.252 rows=1.66) (actual time=0.00174..0.00174 rows=0 loops=500)
+            -> Covering index lookup on videos using idx_videos_author_time (author_id=socials.vlogger_id)  (cost=0.252 rows=3.02) (actual time=0.00112..0.00143 rows=3 loops=500)
+
+
+examined=2000.00 avg_ms=0.7348
+Handler_read_first	0
+Handler_read_key	12526
+Handler_read_last	0
+Handler_read_next	50001
+Handler_read_prev	0
+Handler_read_rnd	0
+Handler_read_rnd_next	0
+
+=== range-window-sparse-first-time-cover.txt ===
+SELECT id, create_time FROM videos FORCE INDEX (idx_lab_time_id_author) WHERE author_id IN (SELECT vlogger_id FROM socials WHERE follower_id = 110001) AND (create_time > '2026-11-07 00:45:00.619' OR (create_time = '2026-11-07 00:45:00.619' AND id >= 201489)) LIMIT 12
+
+-> Limit: 12 row(s)  (cost=7962 rows=12) (actual time=16.7..16.7 rows=11 loops=1)
+    -> Nested loop inner join  (cost=7962 rows=14375) (actual time=16.7..16.7 rows=11 loops=1)
+        -> Filter: ((videos.create_time > TIMESTAMP'2026-11-07 00:45:00.619') or ((videos.create_time = TIMESTAMP'2026-11-07 00:45:00.619') and (videos.id >= 201489)))  (cost=2931 rows=14375) (actual time=0.0213..5.73 rows=28511 loops=1)
+            -> Covering index range scan on videos using idx_lab_time_id_author over (create_time < '2026-11-07 00:45:00.619') OR (create_time = '2026-11-07 00:45:00.619' AND id <= 201489)  (cost=2931 rows=14375) (actual time=0.0206..4.24 rows=28511 loops=1)
+        -> Single-row covering index lookup on socials using idx_social_follower_vlogger (follower_id=110001, vlogger_id=videos.author_id)  (cost=0.25 rows=1) (actual time=332e-6..332e-6 rows=386e-6 loops=28511)
+
+
+examined=28522.00 avg_ms=14.746
+Handler_read_first	25
+Handler_read_key	237651
+Handler_read_last	0
+Handler_read_next	712776
+Handler_read_prev	0
+Handler_read_rnd	0
+Handler_read_rnd_next	0
+
+=== range-window-dense-first-time-cover.txt ===
+SELECT id, create_time FROM videos FORCE INDEX (idx_lab_time_id_author) WHERE author_id IN (SELECT vlogger_id FROM socials WHERE follower_id = 110004) AND (create_time > '2026-11-07 00:45:10.119' OR (create_time = '2026-11-07 00:45:10.119' AND id >= 229989)) LIMIT 12
+
+-> Limit: 12 row(s)  (cost=7.08 rows=11) (actual time=0.017..0.0299 rows=11 loops=1)
+    -> Nested loop inner join  (cost=7.08 rows=11) (actual time=0.0166..0.029 rows=11 loops=1)
+        -> Filter: ((videos.create_time > TIMESTAMP'2026-11-07 00:45:10.119') or ((videos.create_time = TIMESTAMP'2026-11-07 00:45:10.119') and (videos.id >= 229989)))  (cost=3.23 rows=11) (actual time=0.0114..0.0182 rows=11 loops=1)
+            -> Covering index range scan on videos using idx_lab_time_id_author over (create_time < '2026-11-07 00:45:10.119') OR (create_time = '2026-11-07 00:45:10.119' AND id <= 229989)  (cost=3.23 rows=11) (actual time=0.0105..0.016 rows=11 loops=1)
+        -> Single-row covering index lookup on socials using idx_social_follower_vlogger (follower_id=110004, vlogger_id=videos.author_id)  (cost=0.259 rows=1) (actual time=775e-6..793e-6 rows=1 loops=11)
+
+
+examined=22.00 avg_ms=0.0992
+Handler_read_first	25
+Handler_read_key	151
+Handler_read_last	0
+Handler_read_next	276
+Handler_read_prev	0
+Handler_read_rnd	0
+Handler_read_rnd_next	0
+
+=== range-summary.log ===
+sparse-first-or -> Limit: 1 row(s)  (cost=327 rows=1) (actual time=0.971..0.971 rows=0 loops=1) examined=2000.00 avg_ms=0.7031 Handler_read_first	0 Handler_read_key	12526 Handler_read_last	0 Handler_read_next	50001 Handler_read_prev	0 Handler_read_rnd	0 Handler_read_rnd_next	0
+sparse-first-tuple -> Limit: 1 row(s)  (cost=327 rows=1) (actual time=1.38..1.38 rows=0 loops=1) examined=2000.00 avg_ms=0.6512 Handler_read_first	0 Handler_read_key	12526 Handler_read_last	0 Handler_read_next	50001 Handler_read_prev	0 Handler_read_rnd	0 Handler_read_rnd_next	0
+dense-first-or -> Limit: 1 row(s)  (cost=327 rows=1) (actual time=0.864..0.864 rows=0 loops=1) examined=2000.00 avg_ms=0.712 Handler_read_first	0 Handler_read_key	12526 Handler_read_last	0 Handler_read_next	50001 Handler_read_prev	0 Handler_read_rnd	0 Handler_read_rnd_next	0
+dense-first-tuple -> Limit: 1 row(s)  (cost=327 rows=1) (actual time=0.691..0.691 rows=0 loops=1) examined=2000.00 avg_ms=0.6404 Handler_read_first	0 Handler_read_key	12526 Handler_read_last	0 Handler_read_next	50001 Handler_read_prev	0 Handler_read_rnd	0 Handler_read_rnd_next	0
+narrow-next-or -> Limit: 1 row(s)  (cost=29.2 rows=1) (actual time=0.0354..0.0354 rows=0 loops=1) examined=0.00 avg_ms=0.1871 Handler_read_first	0 Handler_read_key	601 Handler_read_last	0 Handler_read_next	1 Handler_read_prev	0 Handler_read_rnd	0 Handler_read_rnd_next	0
+narrow-next-tuple -> Limit: 1 row(s)  (cost=327 rows=1) (actual time=0.986..0.986 rows=0 loops=1) examined=2000.00 avg_ms=0.7348 Handler_read_first	0 Handler_read_key	12526 Handler_read_last	0 Handler_read_next	50001 Handler_read_prev	0 Handler_read_rnd	0 Handler_read_rnd_next	0
+narrow-gap-or -> Limit: 1 row(s)  (cost=31.6 rows=1) (actual time=0.0316..0.0316 rows=1 loops=1) examined=2.00 avg_ms=0.246 Handler_read_first	0 Handler_read_key	351 Handler_read_last	0 Handler_read_next	1 Handler_read_prev	0 Handler_read_rnd	0 Handler_read_rnd_next	0
+narrow-gap-tuple -> Limit: 1 row(s)  (cost=327 rows=1) (actual time=0.838..0.838 rows=1 loops=1) examined=1982.00 avg_ms=0.7453 Handler_read_first	0 Handler_read_key	12426 Handler_read_last	0 Handler_read_next	49501 Handler_read_prev	0 Handler_read_rnd	0 Handler_read_rnd_next	0
+wide-next-or -> Limit: 1 row(s)  (cost=327 rows=1) (actual time=0.839..0.839 rows=0 loops=1) examined=2000.00 avg_ms=0.834 Handler_read_first	0 Handler_read_key	12526 Handler_read_last	0 Handler_read_next	50001 Handler_read_prev	0 Handler_read_rnd	0 Handler_read_rnd_next	0
+wide-next-tuple -> Limit: 1 row(s)  (cost=327 rows=1) (actual time=0.792..0.792 rows=0 loops=1) examined=2000.00 avg_ms=0.729 Handler_read_first	0 Handler_read_key	12526 Handler_read_last	0 Handler_read_next	50001 Handler_read_prev	0 Handler_read_rnd	0 Handler_read_rnd_next	0
+limit50-next-or -> Limit: 1 row(s)  (cost=147 rows=1) (actual time=0.0976..0.0976 rows=0 loops=1) examined=0.00 avg_ms=0.4802 Handler_read_first	0 Handler_read_key	2601 Handler_read_last	0 Handler_read_next	1 Handler_read_prev	0 Handler_read_rnd	0 Handler_read_rnd_next	0
+limit50-next-tuple -> Limit: 1 row(s)  (cost=327 rows=1) (actual time=0.718..0.718 rows=0 loops=1) examined=2000.00 avg_ms=0.9108 Handler_read_first	0 Handler_read_key	12526 Handler_read_last	0 Handler_read_next	50001 Handler_read_prev	0 Handler_read_rnd	0 Handler_read_rnd_next	0
+sparse-first-time-cover -> Limit: 1 row(s)  (cost=8166 rows=1) (actual time=20.5..20.5 rows=0 loops=1) examined=28509.00 avg_ms=16.4507 Handler_read_first	25 Handler_read_key	237801 Handler_read_last	0 Handler_read_next	712726 Handler_read_prev	0 Handler_read_rnd	0 Handler_read_rnd_next	0
+dense-first-time-cover -> Limit: 1 row(s)  (cost=12.1 rows=1) (actual time=0.0322..0.0322 rows=0 loops=1) examined=9.00 avg_ms=0.1352 Handler_read_first	25 Handler_read_key	301 Handler_read_last	0 Handler_read_next	226 Handler_read_prev	0 Handler_read_rnd	0 Handler_read_rnd_next	0
+narrow-next-time-cover -> Limit: 1 row(s)  (cost=17.1 rows=1) (actual time=0.038..0.038 rows=0 loops=1) examined=6.00 avg_ms=0.1821 Handler_read_first	0 Handler_read_key	601 Handler_read_last	0 Handler_read_next	151 Handler_read_prev	0 Handler_read_rnd	0 Handler_read_rnd_next	0
+narrow-gap-time-cover -> Limit: 1 row(s)  (cost=18.7 rows=1) (actual time=0.0405..0.0406 rows=1 loops=1) examined=4.00 avg_ms=0.1572 Handler_read_first	0 Handler_read_key	351 Handler_read_last	0 Handler_read_next	51 Handler_read_prev	0 Handler_read_rnd	0 Handler_read_rnd_next	0
+wide-next-time-cover -> Limit: 1 row(s)  (cost=8173 rows=1) (actual time=28.1..28.1 rows=0 loops=1) examined=27009.00 avg_ms=15.6133 Handler_read_first	0 Handler_read_key	225601 Handler_read_last	0 Handler_read_next	675226 Handler_read_prev	0 Handler_read_rnd	0 Handler_read_rnd_next	0
+limit50-next-time-cover -> Limit: 1 row(s)  (cost=84.6 rows=1) (actual time=0.118..0.118 rows=0 loops=1) examined=48.00 avg_ms=0.4348 Handler_read_first	0 Handler_read_key	2601 Handler_read_last	0 Handler_read_next	1201 Handler_read_prev	0 Handler_read_rnd	0 Handler_read_rnd_next	0
+PRIMARY	161	16384
+idx_lab_time_id_author	97	16384
+idx_videos_author_id	97	16384
+idx_videos_author_time	97	16384
+idx_videos_create_time	97	16384
+idx_videos_likes_count_id	97	16384
+idx_videos_popularity_time_id	97	16384
+
+=== window-index-summary.log ===
+window-sparse-first-normal -> Limit: 12 row(s)  (cost=324 rows=12) (actual time=0.693..0.699 rows=11 loops=1) examined=2000.00 avg_ms=0.6289 Handler_read_first	0 Handler_read_key	12526 Handler_read_last	0 Handler_read_next	50001 Handler_read_prev	0 Handler_read_rnd	0 Handler_read_rnd_next	0
+window-sparse-first-time-cover -> Limit: 12 row(s)  (cost=7962 rows=12) (actual time=16.7..16.7 rows=11 loops=1) examined=28522.00 avg_ms=14.746 Handler_read_first	25 Handler_read_key	237651 Handler_read_last	0 Handler_read_next	712776 Handler_read_prev	0 Handler_read_rnd	0 Handler_read_rnd_next	0
+window-dense-first-normal -> Limit: 12 row(s)  (cost=324 rows=12) (actual time=0.784..0.791 rows=11 loops=1) examined=2000.00 avg_ms=0.6367 Handler_read_first	0 Handler_read_key	12526 Handler_read_last	0 Handler_read_next	50001 Handler_read_prev	0 Handler_read_rnd	0 Handler_read_rnd_next	0
+window-dense-first-time-cover -> Limit: 12 row(s)  (cost=7.08 rows=11) (actual time=0.017..0.0299 rows=11 loops=1) examined=22.00 avg_ms=0.0992 Handler_read_first	25 Handler_read_key	151 Handler_read_last	0 Handler_read_next	276 Handler_read_prev	0 Handler_read_rnd	0 Handler_read_rnd_next	0
+window-narrow-next-normal -> Limit: 12 row(s)  (cost=7.08 rows=11) (actual time=0.018..0.0312 rows=11 loops=1) examined=22.00 avg_ms=0.1364 Handler_read_first	0 Handler_read_key	176 Handler_read_last	0 Handler_read_next	276 Handler_read_prev	0 Handler_read_rnd	0 Handler_read_rnd_next	0
+window-narrow-next-time-cover -> Limit: 12 row(s)  (cost=7.08 rows=11) (actual time=0.0169..0.0425 rows=11 loops=1) examined=22.00 avg_ms=0.1043 Handler_read_first	0 Handler_read_key	176 Handler_read_last	0 Handler_read_next	276 Handler_read_prev	0 Handler_read_rnd	0 Handler_read_rnd_next	0
+window-wide-next-normal -> Limit: 12 row(s)  (cost=320 rows=12) (actual time=0.717..0.723 rows=11 loops=1) examined=2000.00 avg_ms=0.7621 Handler_read_first	0 Handler_read_key	12526 Handler_read_last	0 Handler_read_next	50001 Handler_read_prev	0 Handler_read_rnd	0 Handler_read_rnd_next	0
+window-wide-next-time-cover -> Limit: 12 row(s)  (cost=7963 rows=12) (actual time=18.1..18.1 rows=11 loops=1) examined=27022.00 avg_ms=14.4132 Handler_read_first	0 Handler_read_key	225176 Handler_read_last	0 Handler_read_next	675276 Handler_read_prev	0 Handler_read_rnd	0 Handler_read_rnd_next	0

@@ -1,0 +1,56 @@
+diff --git a/backend/internal/feed/following.go b/backend/internal/feed/following.go
+--- a/backend/internal/feed/following.go
++++ b/backend/internal/feed/following.go
+@@ -59,9 +59,2 @@
+-		// All candidates passed validation. A gap before the lookahead row
+-		// can shift the page and put the missing video above the next cursor.
+-		ids := make([]uint, 0, count)
+-		for _, v := range videos {
+-			ids = append(ids, v.ID)
+-		}
+-		boundary := candidates[count-1]
+-		missing, err := readFeedMySQL(ctx, func(queryCtx context.Context) (bool, error) {
+-			return f.repo.hasUnindexedFollowingVideo(queryCtx, viewerID, cursor, boundary, ids)
++		boundary, err := readFeedMySQL(ctx, func(queryCtx context.Context) (TimeCursor, error) {
++			return f.repo.followingBoundary(queryCtx, viewerID, cursor, count-1)
+@@ -72 +65,2 @@
+-		if missing {
++		candidate := candidates[count-1]
++		if boundary.ID != candidate.ID || !boundary.Time.Equal(candidate.Time) {
+diff --git a/backend/internal/feed/repo.go b/backend/internal/feed/repo.go
+--- a/backend/internal/feed/repo.go
++++ b/backend/internal/feed/repo.go
+@@ -51 +51,2 @@
+-	following := repo.followedAuthors(ctx, viewerAccountID).Select("vlogger_id")
++	following := repo.db.WithContext(ctx).Model(&social.Social{}).
++		Select("vlogger_id").Where("follower_id = ?", viewerAccountID)
+@@ -53,4 +53,0 @@
+-}
+-
+-func (repo *FeedRepository) followedAuthors(ctx context.Context, viewerID uint) *gorm.DB {
+-	return repo.db.WithContext(ctx).Model(&social.Social{}).Where("follower_id = ?", viewerID)
+@@ -66,9 +63,4 @@
+-func (repo *FeedRepository) hasUnindexedFollowingVideo(ctx context.Context, viewerID uint, cursor *TimeCursor, boundary TimeCursor, ids []uint) (bool, error) {
+-	query := repo.followingVideos(ctx, viewerID).Select("id")
+-	if cursor == nil {
+-		// The first page has no upper time bound. Start with the viewer's follows
+-		// to avoid scanning newer videos across all authors on a sparse feed.
+-		// The author/time index also covers the video ID via the primary key.
+-		following := repo.followedAuthors(ctx, viewerID).Select("/*+ QB_NAME(following) */ vlogger_id")
+-		query = repo.db.WithContext(ctx).Table("videos FORCE INDEX (idx_videos_author_time)").
+-			Select("/*+ JOIN_ORDER(socials@following, videos) */ id").Where("author_id IN (?)", following)
++func (repo *FeedRepository) followingBoundary(ctx context.Context, viewerID uint, cursor *TimeCursor, offset int) (TimeCursor, error) {
++	var row struct {
++		ID         uint
++		CreateTime time.Time
+@@ -76,6 +68,4 @@
+-	query = applyTimeCursor(query, cursor).
+-		Where("(create_time > ?) OR (create_time = ? AND id > ?)", boundary.Time, boundary.Time, boundary.ID).
+-		Where("id NOT IN ?", ids)
+-	var found []uint
+-	err := query.Limit(1).Find(&found).Error
+-	return len(found) != 0, err
++	query := repo.followingVideos(ctx, viewerID).Select("id", "create_time").
++		Order("create_time DESC, id DESC")
++	err := applyTimeCursor(query, cursor).Offset(offset).Limit(1).Find(&row).Error
++	return TimeCursor{ID: row.ID, Time: row.CreateTime}, err
