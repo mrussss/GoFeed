@@ -1,20 +1,37 @@
-# GoFeed
+<h1 align="center">🎬 GoFeed</h1>
 
-GoFeed 是一个基于 Go 和 Vue 3 的短视频应用。用户可以浏览视频流、发布作品、关注创作者，并通过点赞、评论和私信互动。
+<p align="center"><strong>一个用 Go 和 Vue 3 构建的短视频应用，从视频发布到 Feed 分发。</strong></p>
+
+<p align="center">
+  <code>Go 1.24</code> · <code>Vue 3</code> · <code>TypeScript</code> · <code>MySQL</code> · <code>Redis</code> · <code>RabbitMQ</code>
+</p>
+
+<p align="center">
+  <a href="#快速启动">🚀 快速启动</a> ·
+  <a href="#系统架构">🧩 系统架构</a> ·
+  <a href="#api-导览">🔌 API 导览</a> ·
+  <a href="docs/experiments/README.md">📊 性能实验</a>
+</p>
 
 ## 主要功能
 
-- **视频浏览** · 沉浸式播放，支持最新流、关注流、点赞榜、热榜和按话题浏览。
-- **作品发布** · 视频和封面上传、分片上传与断点续传、作品管理。
-- **账号与社交** · 注册登录、个人主页、关注与粉丝列表、点赞、评论和私信。
-- **通知** · 后端提供评论、提及和关注通知，以及通知列表、未读统计和 SSE 接口。
+- 🎥 **刷视频** · 沉浸式滚动播放，切换最新流、关注流、点赞榜与热榜，也可以按话题浏览。
+- 📤 **发作品** · 上传视频和封面，大文件支持分片、校验、失败重试和断点续传。
+- 💬 **找创作者** · 从作品进入作者主页，关注、点赞、评论，也可以向关注或粉丝列表中的用户发私信。
+- 🔔 **接收通知** · 后端提供评论、`@提及` 和关注通知，支持查询未读数、标记已读和通过 SSE 接收事件。
+
+## 🎯 项目亮点
+
+- **关注流混合分发** · Worker 按发布时确定的策略写入粉丝 Inbox 或作者 Outbox。读取时归并两路候选并去重，用毫秒时间戳和视频 ID 组成游标，处理同一毫秒发布多条视频的情况。[分发与读取链路](docs/architecture/README.md#主要链路)
+- **关注流回源与分页校验** · Redis 超时、候选不足或页内缺项时，回到 MySQL 查询整页。在测试账号关注 500 位作者的专项实验里，优化后的暖缓存首屏从每请求 4 条 SQL 降到 3 条。[实验条件与逐轮结果](docs/experiments/reports/GoFeed_Following候选完整性优化与验收.md)
+- **点赞异步处理** · API 将点赞命令写入 MySQL Outbox 后返回 `202 Accepted`，客户端可用同一个 `request_id` 重试。Worker 按视频分区批量更新点赞关系和计数，并跳过过期或重复的状态更新。[写入与重试细节](docs/engineering/README.md#写入与消息投递)
 
 ## 快速启动
 
-在仓库根目录运行 Docker Compose。需要自定义账号密码、库名或 JWT 密钥时，可先复制 [.env.example](.env.example) 为 `.env` 并修改对应值。
+使用 Docker Compose 从仓库根目录启动整套服务。需要自定义账号密码、库名或 JWT 密钥时，可先复制 [.env.example](.env.example) 为 `.env` 并修改对应值。
 
 ```bash
-docker compose up -d --build
+docker compose up -d --build --wait
 curl -fsS http://localhost:8080/healthz
 ```
 
@@ -25,6 +42,8 @@ curl -fsS http://localhost:8080/healthz
 | RabbitMQ 管理台 | <http://localhost:15672>，凭据由 `RABBITMQ_USER` 和 `RABBITMQ_PASS` 配置 |
 
 [默认 Compose](docker-compose.yml) 启动前端、API、Worker、MySQL、Redis 和 RabbitMQ。上传的媒体文件保存在 `backend_uploads` 卷，由 API 通过 `/static/` 提供访问。
+
+**第一次体验**可以注册两个账号，先用其中一个关注另一个，再用作者账号发布视频。回到关注账号打开关注流，就可以试着刷到新作品、点赞和评论。
 
 ### 本地开发
 
@@ -95,9 +114,11 @@ flowchart LR
 | --- | --- |
 | `backend/` | API 和 Worker 入口、业务模块、基础设施与 Go 测试 |
 | [frontend/](frontend/README.md) | Vue 页面、API 客户端、路由、前端开发与构建 |
-| [docs/](docs/README.md) | 系统架构、模块设计、可靠性、故障处理和性能实验 |
+| [docs/](docs/README.md) | [系统架构与模块设计](docs/architecture/README.md)、[可靠性与故障处理](docs/engineering/README.md) |
 | `test/` | Postman 集合及关注流分发实验数据 |
 | `.github/workflows/` | CI 配置 |
+
+📊 [性能实验报告](docs/experiments/README.md)记录了关注流推拉对照、Feed 读取治理和点赞链路的实验条件与结果。[实验证据](docs/perf-evidence/README.md)提供逐轮数据、日志、执行计划和复现方法。
 
 ## 开发验证
 
