@@ -1,6 +1,7 @@
 package video
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"feedsystem_video_go/internal/apierror"
@@ -15,10 +16,15 @@ import (
 
 type LikeHandler struct {
 	service *LikeService
+	publish func(context.Context, LikeCommand) error
 }
 
 func NewLikeHandler(service *LikeService) *LikeHandler {
 	return &LikeHandler{service: service}
+}
+
+func (lh *LikeHandler) UseKafka(publish func(context.Context, LikeCommand) error) {
+	lh.publish = publish
 }
 
 // Write requests deliberately differ from the read-only LikeRequest.
@@ -53,9 +59,20 @@ func (lh *LikeHandler) accept(c *gin.Context, desired bool) {
 		c.JSON(400, gin.H{"error": "desired_liked must match endpoint"})
 		return
 	}
-	command, err := lh.service.AcceptLikeCommand(c.Request.Context(), accountID, LikeCommandRequest{
-		RequestID: req.RequestID, VideoID: req.VideoID, DesiredLiked: desired,
-	})
+	intent := LikeCommandRequest{RequestID: req.RequestID, VideoID: req.VideoID, DesiredLiked: desired}
+	if lh.publish != nil {
+		if err := intent.Validate(); err != nil {
+			c.JSON(400, gin.H{"error": err.Error()})
+			return
+		}
+		if err := lh.publish(c.Request.Context(), LikeCommand{AccountID: accountID, LikeCommandRequest: intent}); err != nil {
+			c.JSON(503, gin.H{"error": "command acceptance failed; retry with the same request_id", "request_id": req.RequestID})
+			return
+		}
+		c.JSON(202, gin.H{"status": "accepted", "request_id": req.RequestID})
+		return
+	}
+	command, err := lh.service.AcceptLikeCommand(c.Request.Context(), accountID, intent)
 	if err != nil {
 		status, message := 500, "command acceptance failed; retry with the same request_id"
 		switch {
