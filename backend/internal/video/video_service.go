@@ -15,6 +15,7 @@ import (
 	rediscache "feedsystem_video_go/internal/middleware/redis"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 type VideoService struct {
@@ -116,44 +117,33 @@ func (vs *VideoService) Publish(ctx context.Context, video *Video) error {
 }
 
 func (vs *VideoService) Delete(ctx context.Context, id uint, authorID uint) error {
-	video, err := vs.repo.GetByID(ctx, id)
+	var video Video
+	err := vs.repo.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&video, id).Error; err != nil {
+			return err
+		}
+		if video.AuthorID != authorID {
+			return apierror.ErrUnauthorized
+		}
+		if err := tx.Delete(&video).Error; err != nil {
+			return err
+		}
+		eventID, err := randHex(16)
+		if err != nil {
+			return err
+		}
+		return tx.Create(&OutboxMsg{VideoID: id, AuthorID: &authorID, EventID: &eventID,
+			EventType: "video_deleted", Status: "pending", CreateTime: video.CreateTime}).Error
+	})
 	if err != nil {
-		return err
-	}
-	if video == nil {
-		return errors.New("video not found")
-	}
-	if video.AuthorID != authorID {
-		return apierror.ErrUnauthorized
-	}
-	if err := vs.repo.DeleteVideo(ctx, id); err != nil {
 		return err
 	}
 	if vs.cache != nil {
 		cacheCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 50*time.Millisecond)
 		defer cancel()
-		if err := vs.cache.Del(cacheCtx, vs.cache.Key("video:detail:id=%d", id), vs.cache.Key("video:entity:%d", id)); err != nil {
-			log.Printf("delete video %d: Redis detail/entity eviction failed: %v", id, err)
-		}
-		publishedAt := video.CreateTime
-		var err error
-		if publishedAt.IsZero() {
-			// Legacy rows can lack create_time while their publish event has it.
-			var event OutboxMsg
-			err = vs.repo.db.WithContext(cacheCtx).Select("create_time").
-				Where("video_id = ? AND event_type = ?", id, "video_published").
-				Order("id").Take(&event).Error
-			publishedAt = event.CreateTime
-		}
-		if err == nil {
-			var member string
-			member, err = feedindex.FollowingMember(publishedAt.UnixMilli(), id)
-			if err == nil {
-				err = vs.cache.ZRem(cacheCtx, vs.cache.Key(feedindex.GlobalTimelineKey), member)
-			}
-		}
-		if err != nil {
-			log.Printf("delete video %d: Redis timeline eviction failed: %v", id, err)
+		member, _ := feedindex.FollowingMember(video.CreateTime.UnixMilli(), id)
+		if err := vs.cache.DeleteFeedVideo(cacheCtx, authorID, id, member); err != nil {
+			log.Printf("delete video %d: Redis eviction failed: %v", id, err)
 		}
 	}
 	if vs.evictFeedVideo != nil {
