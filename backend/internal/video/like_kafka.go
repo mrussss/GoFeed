@@ -181,5 +181,11 @@ func applyKafkaLikeTargets(tx *gorm.DB, targets map[likeRelation]bool, videoIDs 
 }
 
 func (r *LikeRepository) PruneLikeRequests(ctx context.Context, cutoff time.Time) error {
-	return r.db.WithContext(ctx).Exec("DELETE FROM like_request_dedup WHERE created_at < ? ORDER BY created_at LIMIT 1000", cutoff).Error
+	const batchSize = 1000
+	for {
+		result := r.db.WithContext(ctx).Exec("DELETE FROM like_request_dedup WHERE created_at < ? ORDER BY created_at LIMIT ?", cutoff, batchSize)
+		if result.Error != nil || result.RowsAffected < batchSize {
+			return result.Error
+		}
+	}
 }

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"expvar"
 	"log"
 	"time"
 
@@ -54,6 +55,8 @@ func decodeKafkaLike(record *kgo.Record) (video.LikeCommand, error) {
 	return command, nil
 }
 
+var likeCacheDeleteFailures = expvar.NewInt("gofeed_v2_like_cache_del_failures")
+
 func invalidateLikeCaches(ctx context.Context, cache *rediscache.Client, changed []uint) {
 	if cache == nil || len(changed) == 0 {
 		return
@@ -65,12 +68,13 @@ func invalidateLikeCaches(ctx context.Context, cache *rediscache.Client, changed
 	opCtx, cancel := context.WithTimeout(ctx, 50*time.Millisecond)
 	defer cancel()
 	if err := cache.Del(opCtx, keys...); err != nil {
+		likeCacheDeleteFailures.Add(1)
 		log.Printf("like cache invalidation failed: videos=%v: %v", changed, err)
 	}
 }
 
 func RunLikeDedupCleanup(ctx context.Context, repo *video.LikeRepository) {
-	// A small bounded delete each minute avoids long transactions.
+	// Each cleanup pass has a deadline and uses short, independent deletes.
 	ticker := time.NewTicker(time.Minute)
 	defer ticker.Stop()
 	for {

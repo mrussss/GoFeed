@@ -122,40 +122,48 @@ func (c *Client) PushFeedInboxes(ctx context.Context, users []uint, max int64, v
 	if err != nil {
 		return err
 	}
-	hasActive := false
-	for _, value := range active {
-		if value != nil {
-			hasActive = true
-			break
-		}
-	}
-	if !hasActive {
-		return nil
-	}
-	// Load once before pipelining EVALSHA. Redis may flush scripts on restart;
-	// the event is then replayed from its uncommitted offset.
-	if err := pushFeedInbox.Load(ctx, c.rdb).Err(); err != nil {
+	write := func() error {
+		_, err := c.rdb.Pipelined(ctx, func(pipe redis.Pipeliner) error {
+			for i, value := range active {
+				if value == nil {
+					continue
+				}
+				pushFeedInbox.EvalSha(ctx, pipe, []string{
+					c.Key(feedindex.InboxKey, users[i]), c.Key(feedindex.DeletedVideosKey), keys[i],
+				}, "0", max, video.Member, video.ID, publishedAt)
+			}
+			return nil
+		})
 		return err
 	}
-	_, err = c.rdb.Pipelined(ctx, func(pipe redis.Pipeliner) error {
-		for i, value := range active {
-			if value == nil {
-				continue
-			}
-			pushFeedInbox.EvalSha(ctx, pipe, []string{
-				c.Key(feedindex.InboxKey, users[i]), c.Key(feedindex.DeletedVideosKey), keys[i],
-			}, "0", max, video.Member, video.ID, publishedAt)
+	err = write()
+	if redis.HasErrorPrefix(err, "NOSCRIPT") {
+		if err := pushFeedInbox.Load(ctx, c.rdb).Err(); err != nil {
+			return err
 		}
-		return nil
-	})
+		return write()
+	}
 	return err
 }
 
 func (c *Client) DeleteFeedVideo(ctx context.Context, author, id uint, member string) error {
+	return c.deleteFeedVideo(ctx, id, member, c.Key(feedindex.AuthorTimelineKey, author), c.Key(feedindex.GlobalTimelineKey))
+}
+
+func (c *Client) DeleteFollowingFeedVideo(ctx context.Context, author, id uint, member string) error {
+	return c.deleteFeedVideo(ctx, id, member, c.Key(feedindex.AuthorTimelineKey, author))
+}
+
+func (c *Client) DeleteGlobalFeedVideo(ctx context.Context, id uint, member string) error {
+	return c.deleteFeedVideo(ctx, id, member, c.Key(feedindex.GlobalTimelineKey))
+}
+
+func (c *Client) deleteFeedVideo(ctx context.Context, id uint, member string, timelines ...string) error {
 	_, err := c.rdb.TxPipelined(ctx, func(pipe redis.Pipeliner) error {
 		pipe.SAdd(ctx, c.Key(feedindex.DeletedVideosKey), id)
-		pipe.ZRem(ctx, c.Key(feedindex.AuthorTimelineKey, author), member)
-		pipe.ZRem(ctx, c.Key(feedindex.GlobalTimelineKey), member)
+		for _, key := range timelines {
+			pipe.ZRem(ctx, key, member)
+		}
 		pipe.Del(ctx, c.Key("video:detail:id=%d", id), c.Key("video:entity:%d", id))
 		return nil
 	})

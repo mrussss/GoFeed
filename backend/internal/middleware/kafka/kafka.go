@@ -50,7 +50,7 @@ func (p *Producer) Publish(ctx context.Context, topic string, id uint, message a
 	key := VideoKey(id)
 	partition := Partition(key)
 	if topic != LikeCommands && topic != VideoEvents {
-		partition = 0 // Diagnostic topics have one partition.
+		partition = 0 // Notifications and diagnostic topics use one partition.
 	}
 	return p.publish(ctx, topic, partition, key, message)
 }
@@ -60,7 +60,21 @@ func (p *Producer) publish(ctx context.Context, topic string, partition int32, k
 	if err != nil {
 		return err
 	}
-	return p.client.ProduceSync(ctx, &kgo.Record{Topic: topic, Key: key, Partition: partition, Value: body}).FirstErr()
+	deadline, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+
+	ack := make(chan error, 1)
+	p.client.TryProduce(deadline, &kgo.Record{Topic: topic, Key: key, Partition: partition, Value: body}, func(_ *kgo.Record, err error) {
+		ack <- err
+	})
+	// An in-flight idempotent produce may outlive the caller's deadline.
+	// Only an observed broker acknowledgment counts as acceptance.
+	select {
+	case err := <-ack:
+		return err
+	case <-deadline.Done():
+		return deadline.Err()
+	}
 }
 
 func (p *Producer) Quarantine(ctx context.Context, record *kgo.Record, identity string, cause error) error {
@@ -91,7 +105,7 @@ func Consume(ctx context.Context, brokers []string, topic, group string, size in
 func consume(ctx context.Context, brokers []string, topic, group string, size int, linger time.Duration, handle Handler) error {
 	client, err := kgo.NewClient(kgo.SeedBrokers(brokers...), kgo.ConsumeTopics(topic), kgo.ConsumerGroup(group),
 		kgo.DisableAutoCommit(), kgo.BlockRebalanceOnPoll(), kgo.ConsumeResetOffset(kgo.NewOffset().AtStart()),
-		kgo.RebalanceTimeout(time.Minute))
+		kgo.SessionTimeout(12*time.Second), kgo.RebalanceTimeout(time.Minute))
 	if err != nil {
 		return err
 	}

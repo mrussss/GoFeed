@@ -47,15 +47,13 @@ func (f *FeedService) followingRedisFirst(ctx context.Context, count int, cursor
 		needed, ready, err := cache.CheckFeedSet(cacheCtx, feedindex.PullRequiredKey, authors)
 		cancel()
 		if err == nil && ready {
-			keys := []string{cache.Key(feedindex.InboxKey, viewer)}
-			owners := []uint{0}
+			sources := []feedSource{{key: cache.Key(feedindex.InboxKey, viewer)}}
 			for i, author := range authors {
 				if needed[i] {
-					keys = append(keys, cache.Key(feedindex.AuthorTimelineKey, author))
-					owners = append(owners, author)
+					sources = append(sources, feedSource{key: cache.Key(feedindex.AuthorTimelineKey, author), author: author})
 				}
 			}
-			page, usable, err := f.readFeedV2(ctx, all, keys, owners, before, count, since)
+			page, usable, err := f.readFeedV2(ctx, all, sources, before, count, since)
 			if err != nil || (usable && len(page) == count) {
 				return page, err
 			}
@@ -64,11 +62,11 @@ func (f *FeedService) followingRedisFirst(ctx context.Context, count int, cursor
 		cancel()
 	}
 
-	keys := make([]string, len(authors))
+	sources := make([]feedSource, len(authors))
 	for i, author := range authors {
-		keys[i] = cache.Key(feedindex.AuthorTimelineKey, author)
+		sources[i] = feedSource{key: cache.Key(feedindex.AuthorTimelineKey, author), author: author}
 	}
-	page, usable, err := f.readFeedV2(ctx, all, keys, authors, before, count, 0)
+	page, usable, err := f.readFeedV2(ctx, all, sources, before, count, 0)
 	if err != nil || usable {
 		return page, err
 	}
@@ -105,22 +103,22 @@ func (f *FeedService) followedAuthorsCached(ctx context.Context, viewer uint) ([
 }
 
 type feedSource struct {
-	members   []string
+	key       string
+	author    uint
 	next      string
 	truncated string
 }
 
-func (f *FeedService) readFeedV2(ctx context.Context, authors map[uint]struct{}, keys []string, owners []uint, before string, count int, since int64) ([]*video.Video, bool, error) {
-	sources := make([]feedSource, len(keys))
-	ranges := make([]rediscache.FeedRange, len(keys))
-	pending := make([]int, len(keys))
-	for i, key := range keys {
-		ranges[i] = rediscache.FeedRange{Key: key, Before: before}
+func (f *FeedService) readFeedV2(ctx context.Context, authors map[uint]struct{}, sources []feedSource, before string, count int, since int64) ([]*video.Video, bool, error) {
+	ranges := make([]rediscache.FeedRange, len(sources))
+	pending := make([]int, len(sources))
+	for i, source := range sources {
+		ranges[i] = rediscache.FeedRange{Key: source.key, Before: before}
 		pending[i] = i
 	}
 	batchSize := initialSourceRead
 	minMember, _ := FollowingMember(since, 1)
-	buffers := make([][]string, len(keys))
+	buffers := make([][]string, len(sources))
 	for round := 0; ; round++ {
 		cacheCtx, cancel := context.WithTimeout(ctx, 50*time.Millisecond)
 		batches, err := f.rediscache.ReadFeedRanges(cacheCtx, ranges, batchSize)
@@ -132,14 +130,14 @@ func (f *FeedService) readFeedV2(ctx context.Context, authors map[uint]struct{},
 		unready := false
 		for i, batch := range batches {
 			j := pending[i]
+			source := &sources[j]
 			if !batch.Ready {
 				unready = true
-				if owners[j] != 0 {
-					missing = append(missing, owners[j])
+				if source.author != 0 {
+					missing = append(missing, source.author)
 				}
 				continue
 			}
-			source := &sources[j]
 			source.next = ""
 			source.truncated = batch.Truncated
 			relevant := batch.Members
@@ -149,15 +147,14 @@ func (f *FeedService) readFeedV2(ctx context.Context, authors map[uint]struct{},
 					break
 				}
 			}
-			if len(source.members) == 0 {
-				source.members = relevant
+			if len(buffers[j]) == 0 {
+				buffers[j] = relevant
 			} else {
-				source.members = append(source.members, relevant...)
+				buffers[j] = append(buffers[j], relevant...)
 			}
 			if batch.More && batch.Members[len(batch.Members)-1] >= minMember {
 				source.next = batch.Members[len(batch.Members)-1]
 			}
-			buffers[j] = source.members
 		}
 
 		if unready {
@@ -190,7 +187,7 @@ func (f *FeedService) readFeedV2(ctx context.Context, authors map[uint]struct{},
 			if source.next != "" && (boundary == "" || source.next > boundary) {
 				frontier = max(frontier, source.next)
 				pending = append(pending, i)
-				ranges = append(ranges, rediscache.FeedRange{Key: keys[i], Before: source.next})
+				ranges = append(ranges, rediscache.FeedRange{Key: source.key, Before: source.next})
 			}
 		}
 		if len(ranges) == 0 {

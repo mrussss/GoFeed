@@ -118,12 +118,22 @@ func (vs *VideoService) Publish(ctx context.Context, video *Video) error {
 
 func (vs *VideoService) Delete(ctx context.Context, id uint, authorID uint) error {
 	var video Video
+	var publishedAt time.Time
 	err := vs.repo.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&video, id).Error; err != nil {
 			return err
 		}
 		if video.AuthorID != authorID {
 			return apierror.ErrUnauthorized
+		}
+		publishedAt = video.CreateTime
+		if publishedAt.IsZero() {
+			var event OutboxMsg
+			err := tx.Select("create_time").Where("video_id = ? AND event_type = ?", id, "video_published").Order("id").Take(&event).Error
+			if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+				return err
+			}
+			publishedAt = event.CreateTime
 		}
 		if err := tx.Delete(&video).Error; err != nil {
 			return err
@@ -133,7 +143,7 @@ func (vs *VideoService) Delete(ctx context.Context, id uint, authorID uint) erro
 			return err
 		}
 		return tx.Create(&OutboxMsg{VideoID: id, AuthorID: &authorID, EventID: &eventID,
-			EventType: "video_deleted", Status: "pending", CreateTime: video.CreateTime}).Error
+			EventType: "video_deleted", Status: "pending", CreateTime: publishedAt}).Error
 	})
 	if err != nil {
 		return err
@@ -141,7 +151,7 @@ func (vs *VideoService) Delete(ctx context.Context, id uint, authorID uint) erro
 	if vs.cache != nil {
 		cacheCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 50*time.Millisecond)
 		defer cancel()
-		member, _ := feedindex.FollowingMember(video.CreateTime.UnixMilli(), id)
+		member, _ := feedindex.FollowingMember(publishedAt.UnixMilli(), id)
 		if err := vs.cache.DeleteFeedVideo(cacheCtx, authorID, id, member); err != nil {
 			log.Printf("delete video %d: Redis eviction failed: %v", id, err)
 		}

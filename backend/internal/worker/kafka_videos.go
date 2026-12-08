@@ -72,7 +72,10 @@ func relayKafkaVideos(ctx context.Context, db *gorm.DB, producer *kafka.Producer
 				return i, err
 			}
 			if err == nil {
-				event.AuthorID, event.CreatedMS, event.Mode = v.AuthorID, v.CreateTime.UnixMilli(), v.DistributionMode
+				event.AuthorID, event.Mode = v.AuthorID, v.DistributionMode
+				if !v.CreateTime.IsZero() {
+					event.CreatedMS = v.CreateTime.UnixMilli()
+				}
 			}
 		}
 		status := "published"
@@ -93,13 +96,20 @@ func relayKafkaVideos(ctx context.Context, db *gorm.DB, producer *kafka.Producer
 func RunKafkaVideoConsumer(ctx context.Context, brokers []string, producer *kafka.Producer, group string, apply func(context.Context, VideoEvent) error) {
 	kafka.Consume(ctx, brokers, kafka.VideoEvents, group, kafka.Partitions, 0, func(ctx context.Context, records []*kgo.Record) error {
 		for _, record := range records {
-			var event VideoEvent
-			err := json.Unmarshal(record.Value, &event)
+			var body struct {
+				VideoEvent
+				CreatedMS *int64 `json:"create_time"`
+			}
+			err := json.Unmarshal(record.Value, &body)
+			event := body.VideoEvent
+			if body.CreatedMS != nil {
+				event.CreatedMS = *body.CreatedMS
+			}
 			if err == nil && (event.ID == "" || event.AuthorID == 0 || event.VideoID == 0 ||
 				!bytes.Equal(record.Key, kafka.VideoKey(event.VideoID)) ||
 				record.Partition != kafka.Partition(record.Key) ||
 				(event.Type != videoDeleted && event.Type != videoPublished) ||
-				(event.Type == videoPublished && (event.CreatedMS < 0 || event.CreatedMS > feedindex.MaxTimestamp ||
+				(event.Type == videoPublished && (body.CreatedMS == nil || event.CreatedMS < 0 || event.CreatedMS > feedindex.MaxTimestamp ||
 					(event.Mode != nil && *event.Mode != video.DistributionPush && *event.Mode != video.DistributionPull)))) {
 				err = errors.New("invalid video event payload or partition")
 			}
@@ -120,7 +130,7 @@ func RunKafkaVideoConsumer(ctx context.Context, brokers []string, producer *kafk
 func ApplyGlobalEvent(ctx context.Context, cache *rediscache.Client, event VideoEvent) error {
 	member, _ := feedindex.FollowingMember(event.CreatedMS, event.VideoID)
 	if event.Type == videoDeleted {
-		return cache.DeleteFeedVideo(ctx, event.AuthorID, event.VideoID, member)
+		return cache.DeleteGlobalFeedVideo(ctx, event.VideoID, member)
 	}
 	return cache.AddGlobalFeedVideo(ctx, rediscache.IndexedVideo{ID: event.VideoID, Member: member})
 }
@@ -139,7 +149,7 @@ func NewFollowingIndex(db *gorm.DB, cache *rediscache.Client, cfg config.Followi
 func (f *FollowingIndex) Apply(ctx context.Context, event VideoEvent) error {
 	member, _ := feedindex.FollowingMember(event.CreatedMS, event.VideoID)
 	if event.Type == videoDeleted {
-		return f.cache.DeleteFeedVideo(ctx, event.AuthorID, event.VideoID, member)
+		return f.cache.DeleteFollowingFeedVideo(ctx, event.AuthorID, event.VideoID, member)
 	}
 	pull := event.Mode == nil || *event.Mode == video.DistributionPull
 	if pull {
@@ -206,6 +216,14 @@ func (f *FollowingIndex) writeTimeline(ctx context.Context, author uint, videos 
 // Rebuild restores Redis from SQL, including historical Pull and tombstones.
 // Only the worker assigned to the video relay runs the full bootstrap.
 func (f *FollowingIndex) Rebuild(ctx context.Context) error {
+	// Rows from before create_time was added get their original outbox time.
+	// Where neither time exists, a fixed old date keeps them pageable.
+	if err := f.db.WithContext(ctx).Exec(`UPDATE videos SET create_time = COALESCE((
+		SELECT create_time FROM outbox_msgs WHERE video_id = videos.id
+		AND event_type = 'video_published' AND create_time IS NOT NULL ORDER BY id LIMIT 1
+	), '1970-01-02 00:00:00') WHERE create_time IS NULL`).Error; err != nil {
+		return err
+	}
 	const chunk = 500
 	type snapshot struct {
 		ID               uint
@@ -296,7 +314,12 @@ func (f *FollowingIndex) maintainOnce(ctx context.Context) error {
 		return err
 	}
 	if !deletesReady || !pullReady {
-		return f.Rebuild(ctx)
+		log.Print("rebuilding following indexes from MySQL")
+		if err := f.Rebuild(ctx); err != nil {
+			return err
+		}
+		log.Print("following indexes ready")
+		return nil
 	}
 	authors, err := f.cache.PendingAuthorRepairs(ctx, 32)
 	if err != nil {
