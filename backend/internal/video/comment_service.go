@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"feedsystem_video_go/internal/apierror"
-	"feedsystem_video_go/internal/middleware/rabbitmq"
 	rediscache "feedsystem_video_go/internal/middleware/redis"
 	"log"
 	"regexp"
@@ -13,14 +12,18 @@ import (
 	"gorm.io/gorm"
 )
 
+type CommentPublisher interface {
+	Publish(context.Context, uint, uint) error
+}
+
 type CommentService struct {
 	repo            *CommentRepository
 	VideoRepository *VideoRepository
 	cache           *rediscache.Client
-	commentMQ       *rabbitmq.CommentMQ
+	commentMQ       CommentPublisher
 }
 
-func NewCommentService(repo *CommentRepository, videoRepo *VideoRepository, cache *rediscache.Client, commentMQ *rabbitmq.CommentMQ) *CommentService {
+func NewCommentService(repo *CommentRepository, videoRepo *VideoRepository, cache *rediscache.Client, commentMQ CommentPublisher) *CommentService {
 	return &CommentService{repo: repo, VideoRepository: videoRepo, cache: cache, commentMQ: commentMQ}
 }
 

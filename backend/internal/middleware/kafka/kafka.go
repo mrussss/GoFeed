@@ -14,9 +14,10 @@ import (
 )
 
 const (
-	LikeCommands = "gofeed.like.commands"
-	VideoEvents  = "gofeed.video.events"
-	Partitions   = 4
+	LikeCommands  = "gofeed.like.commands"
+	VideoEvents   = "gofeed.video.events"
+	Notifications = "gofeed.notifications"
+	Partitions    = 4
 )
 
 type Producer struct{ client *kgo.Client }

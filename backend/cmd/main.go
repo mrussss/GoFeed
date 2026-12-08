@@ -5,6 +5,7 @@ import (
 	"feedsystem_video_go/internal/config"
 	"feedsystem_video_go/internal/db"
 	apphttp "feedsystem_video_go/internal/http"
+	"feedsystem_video_go/internal/middleware/kafka"
 	rabbitmq "feedsystem_video_go/internal/middleware/rabbitmq"
 	rediscache "feedsystem_video_go/internal/middleware/redis"
 	"feedsystem_video_go/internal/observability"
@@ -13,6 +14,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/gin-gonic/gin"
 	"github.com/joho/godotenv"
 	"gorm.io/gorm"
 )
@@ -70,27 +72,16 @@ func main() {
 		log.Printf("Redis config error (cache disabled): %v", err)
 		cache = nil
 	} else {
+		defer cache.Close()
 		pingCtx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
 		defer cancel()
 		if err := cache.Ping(pingCtx); err != nil {
-			log.Printf("Redis not available (cache disabled): %v", err)
-			_ = cache.Close()
-			cache = nil
+			log.Printf("Redis unavailable at startup: %v", err)
 		} else {
-			defer cache.Close()
 			log.Printf("Redis connected (cache enabled)")
 		}
 	}
 
-	// 连接 RabbitMQ (可选，用于消息队列)
-	rmq, err := rabbitmq.NewRabbitMQ(&cfg.RabbitMQ)
-	if err != nil {
-		log.Printf("RabbitMQ config error (disabled): %v", err)
-		rmq = nil
-	} else {
-		defer rmq.Close()
-		log.Printf("RabbitMQ connected")
-	}
 	// Pprof
 	pprofServer, err := observability.NewPprofServer(
 		"API",
@@ -105,7 +96,25 @@ func main() {
 	}
 
 	// 设置路由
-	r := apphttp.SetRouter(sqlDB, cache, rmq, cfg.FollowingFeed)
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	var r *gin.Engine
+	if len(cfg.KafkaBrokers) > 0 {
+		producer, err := kafka.NewProducer(cfg.KafkaBrokers)
+		if err != nil {
+			log.Fatal(err)
+		}
+		defer producer.Close()
+		r = apphttp.SetKafkaRouter(ctx, sqlDB, cache, producer, cfg.KafkaBrokers, cfg.FollowingFeed)
+	} else {
+		rmq, err := rabbitmq.NewRabbitMQ(&cfg.RabbitMQ)
+		if err != nil {
+			log.Printf("RabbitMQ unavailable: %v", err)
+		} else {
+			defer rmq.Close()
+		}
+		r = apphttp.SetRouter(sqlDB, cache, rmq, cfg.FollowingFeed)
+	}
 	log.Printf("Server is running on port %d", cfg.Server.Port)
 	if err := r.Run(":" + strconv.Itoa(cfg.Server.Port)); err != nil {
 		log.Fatalf("Failed to run server: %v", err)

@@ -14,12 +14,7 @@ redis:
   password: 123456
   db: 0
 
-rabbitmq:
-  like_publish_timeout_ms: 3000
-  host: localhost
-  port: 5672
-  username: admin
-  password: password123
+kafka_brokers: ["127.0.0.1:9092"]
 
 observability:
   pprof:
