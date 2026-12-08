@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -73,12 +74,34 @@ func eventuallyV2(t *testing.T, done func() bool) {
 	t.Fatal("timed out waiting for asynchronous state")
 }
 
+type likeCacheFailure struct {
+	enabled  atomic.Bool
+	attempts atomic.Int64
+}
+
+func (*likeCacheFailure) DialHook(next goredis.DialHook) goredis.DialHook { return next }
+func (*likeCacheFailure) ProcessPipelineHook(next goredis.ProcessPipelineHook) goredis.ProcessPipelineHook {
+	return next
+}
+
+func (f *likeCacheFailure) ProcessHook(next goredis.ProcessHook) goredis.ProcessHook {
+	return func(ctx context.Context, command goredis.Cmder) error {
+		if command.Name() == "del" && f.enabled.Load() {
+			f.attempts.Add(1)
+			return errors.New("injected Redis DEL failure")
+		}
+		return next(ctx, command)
+	}
+}
+
 func TestKafkaV2Pipeline(t *testing.T) {
 	broker := os.Getenv("GOFEED_V2_KAFKA")
 	if broker == "" {
 		t.Skip("set GOFEED_V2_KAFKA for a disposable Kafka with Compose topics")
 	}
 	conn, raw, cache := v2Lab(t)
+	cacheFault := &likeCacheFailure{}
+	raw.AddHook(cacheFault)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	brokers := []string{broker}
@@ -239,6 +262,7 @@ func TestKafkaV2Pipeline(t *testing.T) {
 		liked, _ := likes.IsLiked(ctx, target, viewer)
 		return liked
 	})
+	cacheFault.enabled.Store(true)
 	accept("new", target, false)
 	accept("initial", target, true) // Retried old request has the higher offset.
 	accept("new", target, true)     // Original parameters win a protocol conflict.
@@ -246,8 +270,9 @@ func TestKafkaV2Pipeline(t *testing.T) {
 	eventuallyV2(t, func() bool {
 		var n int64
 		conn.Model(&video.LikeRequestDedup{}).Where("account_id = ?", viewer).Count(&n)
-		return n == 3
+		return n == 3 && cacheFault.attempts.Load() > 0
 	})
+	cacheFault.enabled.Store(false)
 	var result video.LikeRequestDedup
 	if err := conn.First(&result, "account_id = ? AND request_id = ?", viewer, "missing").Error; err != nil || result.Result != "invalid_video" {
 		t.Fatalf("invalid-video outcome: %+v %v", result, err)
