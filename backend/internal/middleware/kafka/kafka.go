@@ -1,0 +1,157 @@
+package kafka
+
+import (
+	"context"
+	"encoding/binary"
+	"encoding/json"
+	"fmt"
+	"hash/fnv"
+	"log"
+	"sync"
+	"time"
+
+	"github.com/twmb/franz-go/pkg/kgo"
+)
+
+const (
+	LikeCommands = "gofeed.like.commands"
+	VideoEvents  = "gofeed.video.events"
+	Partitions   = 4
+)
+
+type Producer struct{ client *kgo.Client }
+
+func NewProducer(brokers []string) (*Producer, error) {
+	client, err := kgo.NewClient(kgo.SeedBrokers(brokers...), kgo.RequiredAcks(kgo.AllISRAcks()),
+		kgo.RecordPartitioner(kgo.ManualPartitioner()), kgo.ProducerLinger(time.Millisecond),
+		kgo.RecordDeliveryTimeout(3*time.Second), kgo.MaxBufferedRecords(4096))
+	if err != nil {
+		return nil, err
+	}
+	return &Producer{client}, nil
+}
+
+func (p *Producer) Close() { p.client.Close() }
+
+func VideoKey(id uint) []byte {
+	key := make([]byte, 8)
+	binary.BigEndian.PutUint64(key, uint64(id))
+	return key
+}
+
+func Partition(key []byte) int32 {
+	hash := fnv.New64a()
+	_, _ = hash.Write(key)
+	return int32(hash.Sum64() % Partitions)
+}
+
+func (p *Producer) Publish(ctx context.Context, topic string, id uint, message any) error {
+	key := VideoKey(id)
+	partition := Partition(key)
+	if topic != LikeCommands && topic != VideoEvents {
+		partition = 0 // Diagnostic topics have one partition.
+	}
+	return p.publish(ctx, topic, partition, key, message)
+}
+
+func (p *Producer) publish(ctx context.Context, topic string, partition int32, key []byte, message any) error {
+	body, err := json.Marshal(message)
+	if err != nil {
+		return err
+	}
+	return p.client.ProduceSync(ctx, &kgo.Record{Topic: topic, Key: key, Partition: partition, Value: body}).FirstErr()
+}
+
+func (p *Producer) Quarantine(ctx context.Context, record *kgo.Record, identity string, cause error) error {
+	return p.publish(ctx, record.Topic+".dlq", 0, []byte(identity), map[string]any{
+		"topic": record.Topic, "partition": record.Partition, "offset": record.Offset,
+		"error": cause.Error(), "payload": record.Value,
+	})
+}
+
+type Handler func(context.Context, []*kgo.Record) error
+
+// Consume abandons uncommitted work on error. A fresh group member resumes at the
+// committed offsets instead of continuing past the failed partition batch.
+func Consume(ctx context.Context, brokers []string, topic, group string, size int, linger time.Duration, handle Handler) {
+	for ctx.Err() == nil {
+		err := consume(ctx, brokers, topic, group, size, linger, handle)
+		if ctx.Err() != nil {
+			return
+		}
+		log.Printf("kafka %s/%s: %v", topic, group, err)
+		select {
+		case <-ctx.Done():
+		case <-time.After(time.Second):
+		}
+	}
+}
+
+func consume(ctx context.Context, brokers []string, topic, group string, size int, linger time.Duration, handle Handler) error {
+	client, err := kgo.NewClient(kgo.SeedBrokers(brokers...), kgo.ConsumeTopics(topic), kgo.ConsumerGroup(group),
+		kgo.DisableAutoCommit(), kgo.BlockRebalanceOnPoll(), kgo.ConsumeResetOffset(kgo.NewOffset().AtStart()),
+		kgo.RebalanceTimeout(time.Minute))
+	if err != nil {
+		return err
+	}
+	defer client.CloseAllowingRebalance()
+
+	for ctx.Err() == nil {
+		fetches := client.PollRecords(ctx, size)
+		if err := fetches.Err(); err != nil {
+			return err
+		}
+		records := fetches.Records()
+		if len(records) < size && linger > 0 {
+			wait, cancel := context.WithTimeout(ctx, linger)
+			for len(records) < size && wait.Err() == nil {
+				more := client.PollRecords(wait, size-len(records))
+				records = append(records, more.Records()...)
+				if err := more.Err(); err != nil && wait.Err() == nil {
+					cancel()
+					return err
+				}
+			}
+			cancel()
+		}
+		if len(records) == 0 {
+			client.AllowRebalance()
+			continue
+		}
+
+		batchCtx, cancel := context.WithTimeout(ctx, 40*time.Second)
+		err := applyAndCommit(batchCtx, client, records, handle)
+		cancel()
+		if err != nil {
+			return err
+		}
+		client.AllowRebalance()
+	}
+	return ctx.Err()
+}
+
+func applyAndCommit(ctx context.Context, client *kgo.Client, records []*kgo.Record, handle Handler) error {
+	partitions := make(map[int32][]*kgo.Record)
+	for _, record := range records {
+		partitions[record.Partition] = append(partitions[record.Partition], record)
+	}
+	results := make(chan error, len(partitions))
+	var workers sync.WaitGroup
+	last := make([]*kgo.Record, 0, len(partitions))
+	for partition, batch := range partitions {
+		workers.Add(1)
+		last = append(last, batch[len(batch)-1])
+		go func() {
+			defer workers.Done()
+			if err := handle(ctx, batch); err != nil {
+				results <- fmt.Errorf("partition %d offset %d: %w", partition, batch[0].Offset, err)
+			}
+		}()
+	}
+	workers.Wait()
+	close(results)
+	if err := <-results; err != nil {
+		return err
+	}
+	return client.CommitRecords(ctx, last...)
+}
