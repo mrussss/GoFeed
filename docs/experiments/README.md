@@ -6,7 +6,7 @@
 
 ## GoFeed V2
 
-[Kafka First 点赞、活跃粉丝分发和 Redis First 实测](gofeed-v2.md)包含逐轮数据、饱和结果和复现命令。
+[Kafka First 点赞、活跃粉丝分发和 Redis First 实测](gofeed-v2.md)包含逐轮数据、饱和结果和复现命令。 [Kafka 分区与 Fanout 批次对照](gofeed-v2-partition-fanout.md)
 
 ## 项目初始基线
 
