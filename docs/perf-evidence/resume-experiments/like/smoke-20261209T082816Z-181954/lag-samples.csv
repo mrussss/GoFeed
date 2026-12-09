@@ -1,0 +1,7 @@
+shape,arm,round,elapsed_s,lag
+hot-skew-400,kafka,1,0.497,20
+hot-skew-400,kafka,1,0.997,15
+hot-skew-400,kafka,1,1.497,25
+hot-skew-400,kafka,1,1.997,21
+hot-skew-400,kafka,1,2.497,28
+hot-skew-400,kafka,1,2.999,26

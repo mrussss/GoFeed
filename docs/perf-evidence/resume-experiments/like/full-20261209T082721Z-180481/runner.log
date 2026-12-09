@@ -1,0 +1,46 @@
+Evidence directory /home/lls/projects/GoFeed/docs/perf-evidence/resume-experiments/like/full-20261209T082721Z-180481
+ Network gofeed-resume-like-20261209t082721z-180481_default Creating 
+ Network gofeed-resume-like-20261209t082721z-180481_default Creating 
+ Volume gofeed-resume-like-20261209t082721z-180481_redis_data Creating 
+ Volume gofeed-resume-like-20261209t082721z-180481_redis_data Creating 
+ Volume gofeed-resume-like-20261209t082721z-180481_kafka_data Creating 
+ Volume gofeed-resume-like-20261209t082721z-180481_kafka_data Creating 
+ Volume gofeed-resume-like-20261209t082721z-180481_mysql_data Creating 
+ Volume gofeed-resume-like-20261209t082721z-180481_mysql_data Creating 
+ Volume gofeed-resume-like-20261209t082721z-180481_redis_data Created 
+ Volume gofeed-resume-like-20261209t082721z-180481_redis_data Created 
+ Volume gofeed-resume-like-20261209t082721z-180481_mysql_data Created 
+ Volume gofeed-resume-like-20261209t082721z-180481_mysql_data Created 
+ Volume gofeed-resume-like-20261209t082721z-180481_kafka_data Created 
+ Volume gofeed-resume-like-20261209t082721z-180481_kafka_data Created 
+ Network gofeed-resume-like-20261209t082721z-180481_default Created 
+ Network gofeed-resume-like-20261209t082721z-180481_default Created 
+ Container gofeed-resume-like-20261209t082721z-180481-redis-1 Creating 
+ Container gofeed-resume-like-20261209t082721z-180481-mysql-1 Creating 
+ Container gofeed-resume-like-20261209t082721z-180481-kafka-1 Creating 
+ Container gofeed-resume-like-20261209t082721z-180481-mysql-1 Created 
+ Container gofeed-resume-like-20261209t082721z-180481-redis-1 Created 
+ Container gofeed-resume-like-20261209t082721z-180481-kafka-1 Created 
+ Container gofeed-resume-like-20261209t082721z-180481-kafka-topics-1 Creating 
+ Container gofeed-resume-like-20261209t082721z-180481-kafka-topics-1 Created 
+ Container gofeed-resume-like-20261209t082721z-180481-kafka-1 Starting 
+ Container gofeed-resume-like-20261209t082721z-180481-mysql-1 Starting 
+ Container gofeed-resume-like-20261209t082721z-180481-redis-1 Starting 
+ Container gofeed-resume-like-20261209t082721z-180481-kafka-1 Started 
+ Container gofeed-resume-like-20261209t082721z-180481-kafka-1 Waiting 
+ Container gofeed-resume-like-20261209t082721z-180481-mysql-1 Started 
+ Container gofeed-resume-like-20261209t082721z-180481-redis-1 Started 
+ Container gofeed-resume-like-20261209t082721z-180481-kafka-1 Healthy 
+ Container gofeed-resume-like-20261209t082721z-180481-kafka-topics-1 Starting 
+ Container gofeed-resume-like-20261209t082721z-180481-kafka-topics-1 Started 
+ Container gofeed-resume-like-20261209t082721z-180481-kafka-topics-1 Waiting 
+ Container gofeed-resume-like-20261209t082721z-180481-mysql-1 Waiting 
+ Container gofeed-resume-like-20261209t082721z-180481-redis-1 Waiting 
+ Container gofeed-resume-like-20261209t082721z-180481-kafka-1 Waiting 
+ Container gofeed-resume-like-20261209t082721z-180481-kafka-topics-1 Healthy 
+ Container gofeed-resume-like-20261209t082721z-180481-kafka-1 Healthy 
+ Container gofeed-resume-like-20261209t082721z-180481-redis-1 Healthy 
+ Container gofeed-resume-like-20261209t082721z-180481-mysql-1 Healthy 
+=== RUN   TestLikeHTTPComparison
+    like_http_comparison_test.go:135: LIKE_ORDER,like-unlike-like,ok
+=== RUN   TestLikeHTTPComparison/hot-skew-400/sync/1

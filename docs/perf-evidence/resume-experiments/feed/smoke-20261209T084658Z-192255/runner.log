@@ -1,0 +1,54 @@
+Evidence directory /home/lls/projects/GoFeed/docs/perf-evidence/resume-experiments/feed/smoke-20261209T084658Z-192255
+ Network gofeed-resume-feed-20261209t084658z-192255_default Creating 
+ Volume gofeed-resume-feed-20261209t084658z-192255_redis_data Creating 
+ Volume gofeed-resume-feed-20261209t084658z-192255_redis_data Creating 
+ Network gofeed-resume-feed-20261209t084658z-192255_default Creating 
+ Volume gofeed-resume-feed-20261209t084658z-192255_mysql_data Creating 
+ Volume gofeed-resume-feed-20261209t084658z-192255_mysql_data Creating 
+ Volume gofeed-resume-feed-20261209t084658z-192255_redis_data Created 
+ Volume gofeed-resume-feed-20261209t084658z-192255_redis_data Created 
+ Volume gofeed-resume-feed-20261209t084658z-192255_mysql_data Created 
+ Volume gofeed-resume-feed-20261209t084658z-192255_mysql_data Created 
+ Network gofeed-resume-feed-20261209t084658z-192255_default Created 
+ Network gofeed-resume-feed-20261209t084658z-192255_default Created 
+ Container gofeed-resume-feed-20261209t084658z-192255-redis-1 Creating 
+ Container gofeed-resume-feed-20261209t084658z-192255-mysql-1 Creating 
+ Container gofeed-resume-feed-20261209t084658z-192255-redis-1 Created 
+ Container gofeed-resume-feed-20261209t084658z-192255-mysql-1 Created 
+ Container gofeed-resume-feed-20261209t084658z-192255-redis-1 Starting 
+ Container gofeed-resume-feed-20261209t084658z-192255-mysql-1 Starting 
+ Container gofeed-resume-feed-20261209t084658z-192255-redis-1 Started 
+ Container gofeed-resume-feed-20261209t084658z-192255-mysql-1 Started 
+ Container gofeed-resume-feed-20261209t084658z-192255-mysql-1 Waiting 
+ Container gofeed-resume-feed-20261209t084658z-192255-redis-1 Waiting 
+ Container gofeed-resume-feed-20261209t084658z-192255-redis-1 Healthy 
+ Container gofeed-resume-feed-20261209t084658z-192255-mysql-1 Healthy 
+=== RUN   TestFeedReadComparison
+    read_comparison_test.go:280: FEED_EDGE,warm-hybrid,oracle=ok,page_fallback=0
+    read_comparison_test.go:280: FEED_EDGE,warm-pure,oracle=ok,page_fallback=0
+    read_comparison_test.go:280: FEED_EDGE,pure-tail-has-more-false,oracle=ok,page_fallback=0
+    read_comparison_test.go:280: FEED_EDGE,hybrid-trimmed-tail-has-more-false,oracle=ok,page_fallback=0
+    read_comparison_test.go:280: FEED_EDGE,silent-live-member-loss,oracle=mismatch,row 0 id=17968060410605541, want 17968060410605441 (got=[17968060410605541 17968060410605641 17968060410605741 17968060410605841 17968060410605941 17968060410606041 17968060410606141 17968060410606241 17968060410606341 17968060410606441 17968060410606541 17968060410606641 17968060410606741 17968060410606841 17968060410606941 17968060410607041 17968060410607141 17968060410607241 17968060410607441 17968060410607341] want=[17968060410605441 17968060410605541 17968060410605641 17968060410605741 17968060410605841 17968060410605941 17968060410606041 17968060410606141 17968060410606241 17968060410606341 17968060410606441 17968060410606541 17968060410606641 17968060410606741 17968060410606841 17968060410606941 17968060410607041 17968060410607141 17968060410607241 17968060410607441])
+    read_comparison_test.go:280: FEED_EDGE,stale-member-no-matching-entity,oracle=ok,page_fallback=0
+    read_comparison_test.go:280: FEED_EDGE,trimmed-inbox-falls-back-to-author-sources,oracle=ok,page_fallback=0
+    read_comparison_test.go:280: FEED_EDGE,missing-author-timeline-falls-back-to-mysql,oracle=ok,page_fallback=1
+    read_comparison_test.go:377: FEED_AUDIT,1,pure,50,7584,7584,0,0,0,0,0
+    read_comparison_test.go:384: FEED_TOTALS,1,pure,50,3010620358,758400,7682,2275200,112093568,7584,1324022304,15942976
+    read_comparison_test.go:387: FEED_RESULT,1,pure,50,7584,7584,2519.08,2519.08,19.074,26.591,33.634,100.0000,1.0129,300.0000,14780.2700,1.000000,174581.0000,2102.1857,0,200:7584
+    read_comparison_test.go:377: FEED_AUDIT,1,hybrid,50,11031,0,11031,11031,0,0,0
+    read_comparison_test.go:384: FEED_TOTALS,1,hybrid,50,3009495481,132372,22062,1434036,87742600,11031,1212793888,13527410
+    read_comparison_test.go:387: FEED_RESULT,1,hybrid,50,11031,11031,3665.40,3665.40,13.310,17.220,19.655,12.0000,2.0000,130.0005,7954.1837,1.000000,109944.1472,1226.3086,0,200:11031
+    read_comparison_test.go:377: FEED_AUDIT,1,pure,100,7629,7629,0,0,0,0,0
+    read_comparison_test.go:384: FEED_TOTALS,1,pure,100,3026672072,762900,7689,2288700,112755593,7629,1328573744,16023345
+    read_comparison_test.go:387: FEED_RESULT,1,pure,100,7629,7629,2520.59,2520.59,38.592,52.035,60.091,100.0000,1.0079,300.0000,14779.8654,1.000000,174147.8233,2100.3205,0,200:7629
+    read_comparison_test.go:377: FEED_AUDIT,1,hybrid,100,11989,0,11989,11989,0,0,0
+    read_comparison_test.go:384: FEED_TOTALS,1,hybrid,100,3017816114,143868,23978,1558548,95361389,11989,1316144744,14697697
+    read_comparison_test.go:387: FEED_RESULT,1,hybrid,100,11989,11989,3972.74,3972.74,24.381,33.769,39.609,12.0000,2.0000,129.9982,7954.0737,1.000000,109779.3597,1225.9319,0,200:11989
+--- PASS: TestFeedReadComparison (14.39s)
+PASS
+ok  	feedsystem_video_go/internal/feed	14.399s
+4 rounds -> /home/lls/projects/GoFeed/docs/perf-evidence/resume-experiments/feed/smoke-20261209T084658Z-192255
+ Container gofeed-resume-feed-20261209t084658z-192255-redis-1 Stopping 
+ Container gofeed-resume-feed-20261209t084658z-192255-mysql-1 Stopping 
+ Container gofeed-resume-feed-20261209t084658z-192255-redis-1 Stopped 
+ Container gofeed-resume-feed-20261209t084658z-192255-mysql-1 Stopped 

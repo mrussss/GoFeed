@@ -1,0 +1,20 @@
+ok  	feedsystem_video_go/cmd	0.012s
+?   	feedsystem_video_go/cmd/worker	[no test files]
+?   	feedsystem_video_go/internal/account	[no test files]
+?   	feedsystem_video_go/internal/apierror	[no test files]
+?   	feedsystem_video_go/internal/auth	[no test files]
+ok  	feedsystem_video_go/internal/config	0.007s
+?   	feedsystem_video_go/internal/db	[no test files]
+ok  	feedsystem_video_go/internal/feed	0.616s
+?   	feedsystem_video_go/internal/feedindex	[no test files]
+?   	feedsystem_video_go/internal/http	[no test files]
+?   	feedsystem_video_go/internal/message	[no test files]
+?   	feedsystem_video_go/internal/middleware/jwt	[no test files]
+ok  	feedsystem_video_go/internal/middleware/kafka	0.091s
+?   	feedsystem_video_go/internal/middleware/rabbitmq	[no test files]
+?   	feedsystem_video_go/internal/middleware/ratelimit	[no test files]
+ok  	feedsystem_video_go/internal/middleware/redis	0.188s
+ok  	feedsystem_video_go/internal/observability	0.004s
+?   	feedsystem_video_go/internal/social	[no test files]
+ok  	feedsystem_video_go/internal/video	0.159s
+ok  	feedsystem_video_go/internal/worker	0.005s

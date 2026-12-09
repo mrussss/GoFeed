@@ -1,0 +1,21 @@
+=== RUN   TestLikeHTTPComparison
+    like_http_comparison_test.go:118: LIKE_ORDER,like-unlike-like,ok
+=== RUN   TestLikeHTTPComparison/hot-skew-400/sync/1
+    like_http_comparison_test.go:148: LIKE_REJECT,hot-skew-400,sync,1,0:Post "http://127.0.0.1:43530/like/unlike": context deadline exceeded (Client.Timeout exceeded while awaiting headers),20
+    like_http_comparison_test.go:148: LIKE_REJECT,hot-skew-400,sync,1,0:Post "http://127.0.0.1:43530/like/like": context deadline exceeded (Client.Timeout exceeded while awaiting headers),47
+    like_http_comparison_test.go:148: applied receipts = 11935, want 11933
+=== RUN   TestLikeHTTPComparison/hot-skew-400/kafka/1
+    like_http_comparison_test.go:148: LIKE_RESULT,hot-skew-400,kafka,1,hot-skew,400,30,12000,12000,0,12000,12000,400.063,400.063,398.938,3.525,4.644,5.911,44,24,0.085,17792,1.483,3,61,3712|568|3908|3812
+=== RUN   TestLikeHTTPComparison/hot-skew-400/kafka/2
+    like_http_comparison_test.go:148: LIKE_RESULT,hot-skew-400,kafka,2,hot-skew,400,30,12000,12000,0,12000,12000,400.076,400.076,398.951,3.386,4.568,6.039,40,22,0.085,17571,1.464,3,48,3712|568|3908|3812
+=== RUN   TestLikeHTTPComparison/hot-skew-400/sync/2
+    like_http_comparison_test.go:148: LIKE_REJECT,hot-skew-400,sync,2,0:Post "http://127.0.0.1:43530/like/unlike": context deadline exceeded (Client.Timeout exceeded while awaiting headers),20
+    like_http_comparison_test.go:148: LIKE_REJECT,hot-skew-400,sync,2,0:Post "http://127.0.0.1:43530/like/like": context deadline exceeded (Client.Timeout exceeded while awaiting headers),59
+    like_http_comparison_test.go:148: applied receipts = 11922, want 11921
+=== RUN   TestLikeHTTPComparison/hot-skew-400/sync/3
+    like_http_comparison_test.go:148: LIKE_REJECT,hot-skew-400,sync,3,0:Post "http://127.0.0.1:43530/like/like": context deadline exceeded (Client.Timeout exceeded while awaiting headers),62
+    like_http_comparison_test.go:148: LIKE_REJECT,hot-skew-400,sync,3,0:Post "http://127.0.0.1:43530/like/unlike": context deadline exceeded (Client.Timeout exceeded while awaiting headers),24
+    like_http_comparison_test.go:148: applied receipts = 11915, want 11914
+=== RUN   TestLikeHTTPComparison/hot-skew-400/kafka/3
+    like_http_comparison_test.go:148: LIKE_RESULT,hot-skew-400,kafka,3,hot-skew,400,30,12000,12000,0,12000,12000,400.081,400.081,399.514,3.457,4.514,5.502,34,13,0.043,17774,1.481,3,49,3712|568|3908|3812
+=== RUN   TestLikeHTTPComparison/hot-skew-1200/sync/1

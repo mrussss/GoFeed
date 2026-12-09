@@ -1,0 +1,21 @@
+=== RUN   TestLikeHTTPComparison
+    like_http_comparison_test.go:128: LIKE_ORDER,like-unlike-like,ok
+=== RUN   TestLikeHTTPComparison/hot-skew-400/sync/1
+    like_http_comparison_test.go:158: LIKE_AUDIT,hot-skew-400,sync,1,receipts=1200,relations=ok,counts=ok,final_lag=0,head=[0 0 0 0]
+    like_http_comparison_test.go:158: LIKE_WINDOW,hot-skew-400,sync,1,891,507,646,3.892090,7.357570,7.497458,0
+    like_http_comparison_test.go:158: LIKE_RESULT,hot-skew-400,sync,1,hot-skew,400,3,1200,1200,0,0,1200,297.000,169.000,160.054,1162.405,4655.578,5742.834,0,0,4.497,9353,7.794,903,87113,0|0|0|0
+=== RUN   TestLikeHTTPComparison/hot-skew-400/kafka/1
+    like_http_comparison_test.go:158: LIKE_AUDIT,hot-skew-400,kafka,1,receipts=1200,relations=ok,counts=ok,final_lag=0,head=[369 61 409 362]
+    like_http_comparison_test.go:158: LIKE_LAG,hot-skew-400,kafka,1,0.501,17
+    like_http_comparison_test.go:158: LIKE_LAG,hot-skew-400,kafka,1,1.002,20
+    like_http_comparison_test.go:158: LIKE_LAG,hot-skew-400,kafka,1,1.502,25
+    like_http_comparison_test.go:158: LIKE_LAG,hot-skew-400,kafka,1,2.002,15
+    like_http_comparison_test.go:158: LIKE_LAG,hot-skew-400,kafka,1,2.503,24
+    like_http_comparison_test.go:158: LIKE_LAG,hot-skew-400,kafka,1,3.005,20
+    like_http_comparison_test.go:158: LIKE_WINDOW,hot-skew-400,kafka,1,1200,1200,1180,3.004686,2.991074,2.997649,0
+    like_http_comparison_test.go:158: LIKE_RESULT,hot-skew-400,kafka,1,hot-skew,400,3,1200,1200,0,1200,1200,400.000,400.000,388.321,4.024,5.880,24.611,25,24,0.090,1829,1.524,2,21,369|61|408|362
+--- PASS: TestLikeHTTPComparison (15.33s)
+    --- PASS: TestLikeHTTPComparison/hot-skew-400/sync/1 (8.66s)
+    --- PASS: TestLikeHTTPComparison/hot-skew-400/kafka/1 (4.99s)
+PASS
+ok  	feedsystem_video_go/internal/video	15.345s

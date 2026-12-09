@@ -1,0 +1,48 @@
+2026-12-09T08:47:17Z
+e894c9e99094c0c1dce629b2c47472ea5505ec01
+e894c9e99094c0c1dce629b2c47472ea5505ec01
+## main...origin/main
+?? backend/internal/feed/read_comparison_test.go
+?? backend/internal/video/like_http_comparison_test.go
+?? docker-compose.baseline.yml
+?? docker-compose.kafka.yml
+?? docker-compose.perf.yml
+?? docs/experiments/gofeed-resume-feed-read-comparison.md
+?? docs/experiments/gofeed-resume-like-http-comparison.md
+?? docs/perf-evidence/resume-experiments/
+?? tools/
+go version go1.24.5 linux/amd64
+linux
+amd64
+GOMAXPROCS=8
+Linux 6.18.58.1-microsoft-standard-WSL2 #1 SMP PREEMPT_DYNAMIC Tue Oct 27 00:24:11 UTC 2026 x86_64
+CPU(s):                                  8
+Model name:                              Intel(R) Core(TM) i9-14900HX
+               total        used        free      shared  buff/cache   available
+Mem:            11Gi       5.4Gi       1.4Gi        81Mi       4.9Gi       6.0Gi
+Swap:          3.0Gi       3.0Mi       3.0Gi
+29.8.1
+Docker Compose version v5.5.1
+Docker CPUs=8 memory_bytes=12544786432 driver=overlayfs
+gofeed-resume-feed-20261209t084658z-192255-redis-1 redis:7-alpine
+gofeed-resume-feed-20261209t084658z-192255-mysql-1 mysql:8.0
+gofeed-v2lab-redis-1 redis:7-alpine
+gofeed-v2lab-rabbitmq-1 rabbitmq:3-management
+gofeed-v2lab-mysql-1 mysql:8.0
+gofeed-kafka-1 apache/kafka:4.3.1
+/gofeed-resume-feed-20261209t084658z-192255-mysql-1 image=mysql:8.0 digest=sha256:7dcddc01f13bab2f15cde676d44d01f61fc9f99fe7785e86196dfc07d358ae2b cpus=0 cpuset= memory=0
+/gofeed-resume-feed-20261209t084658z-192255-redis-1 image=redis:7-alpine digest=sha256:858f009f9709ce576febc734aa78b8f6d624b82571f9ddb6bda4377c833b3499 cpus=0 cpuset= memory=0
+8.0.46	1	1	1	151	50	134217728
+Redis server v=7.4.11 sha=00000000:0 malloc=jemalloc-5.3.0 bits=64 build=40ff01a501d8e4b6
+maxmemory-policy
+noeviction
+appendonly
+yes
+maxmemory
+0
+appendfsync
+everysec
+3a3e881fb5d8d25473e7db674ef22f068bdc97d18638e134c91c90be08a54902  backend/internal/video/like_http_comparison_test.go
+d9eab685df9803f402f03e24d45e0e844107f09f94bce05844a9870df038bfd6  backend/internal/feed/read_comparison_test.go
+c7f11c2ed768187e6be6963df5218ff84dfc64fc3fbc1c2be39e6d28ac00aa46  docker-compose.yml
+a602b4b3a0b1c7873e4555c053e9304677bb883d5eed3eaf9d5ac78ba420ec1f  docs/perf-evidence/like-throughput/compose.lab.yml
