@@ -91,11 +91,13 @@ func (w *NotificationWorker) handleDelivery(ctx context.Context, d amqp.Delivery
 }
 
 func (w *NotificationWorker) process(ctx context.Context, d amqp.Delivery) error {
-	body := d.Body
+	return w.processEvent(ctx, d.RoutingKey, d.Body)
+}
+
+func (w *NotificationWorker) processEvent(ctx context.Context, routingKey string, body []byte) error {
 	if len(body) == 0 {
 		return nil
 	}
-	routingKey := d.RoutingKey
 
 	var notif *Notification
 

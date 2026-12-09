@@ -23,7 +23,7 @@ type LikeRequest struct {
 	VideoID uint `json:"video_id"`
 }
 
-// LikeCommandRequest contains intent; only MySQL may allocate its revision.
+// LikeCommandRequest contains the client identity and target state.
 type LikeCommandRequest struct {
 	RequestID    string `json:"request_id"`
 	VideoID      uint   `json:"video_id"`

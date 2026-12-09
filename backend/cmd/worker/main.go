@@ -4,6 +4,7 @@ import (
 	"context"
 	"feedsystem_video_go/internal/config"
 	"feedsystem_video_go/internal/db"
+	"feedsystem_video_go/internal/middleware/kafka"
 	mqrabbit "feedsystem_video_go/internal/middleware/rabbitmq"
 	rediscache "feedsystem_video_go/internal/middleware/redis"
 	"feedsystem_video_go/internal/observability"
@@ -85,6 +86,54 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	pprofServer, err := observability.NewPprofServer(
+		"Worker",
+		cfg.ObservabilityConfig.Pprof.Enabled,
+		cfg.ObservabilityConfig.Pprof.WorkerAddr,
+	)
+	if err != nil {
+		log.Printf("Failed to start worker pprof server: %v", err)
+	}
+	if pprofServer != nil {
+		defer pprofServer.Close()
+	}
+
+	if len(cfg.KafkaBrokers) == 0 {
+		runLegacy(ctx, stop, cfg, sqlDB, videoCache, cache)
+		return
+	}
+	producer, err := kafka.NewProducer(cfg.KafkaBrokers)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer producer.Close()
+	index := worker.NewFollowingIndex(sqlDB, videoCache, cfg.FollowingFanout)
+	likeRepo := video.NewLikeRepository(sqlDB)
+	var workers sync.WaitGroup
+	for _, run := range []func(){
+		func() { worker.RunKafkaLikes(ctx, cfg.KafkaBrokers, producer, likeRepo, videoCache) },
+		func() { worker.RunLikeDedupCleanup(ctx, likeRepo) },
+		func() { worker.RunKafkaVideoRelay(ctx, sqlDB, producer) },
+		func() { index.Maintain(ctx) },
+		func() {
+			worker.RunKafkaVideoConsumer(ctx, cfg.KafkaBrokers, producer, "global-timeline-v2", func(ctx context.Context, event worker.VideoEvent) error {
+				return worker.ApplyGlobalEvent(ctx, videoCache, event)
+			})
+		},
+		func() {
+			worker.RunKafkaVideoConsumer(ctx, cfg.KafkaBrokers, producer, "following-index-v2", index.Apply)
+		},
+	} {
+		workers.Add(1)
+		go func() {
+			defer workers.Done()
+			run()
+		}()
+	}
+	workers.Wait()
+}
+
+func runLegacy(ctx context.Context, stop context.CancelFunc, cfg config.Config, sqlDB *gorm.DB, videoCache, cache *rediscache.Client) {
 	// One durable command Relay and one reconnecting four-partition group.
 	likeRepo := video.NewLikeRepository(sqlDB)
 	commandMQ := mqrabbit.NewLikeCommandMQ(cfg.RabbitMQ)
@@ -118,20 +167,5 @@ func main() {
 	}
 	defer func() { stop(); videoWorkers.Wait() }()
 
-	pprofServer, err := observability.NewPprofServer(
-		"Worker",
-		cfg.ObservabilityConfig.Pprof.Enabled,
-		cfg.ObservabilityConfig.Pprof.WorkerAddr,
-	)
-	if err != nil {
-		log.Printf("Failed to start worker pprof server: %v", err)
-	}
-	if pprofServer != nil {
-		defer pprofServer.Close()
-	}
-
 	<-ctx.Done()
-	log.Printf("Worker shutting down...")
-	time.Sleep(2 * time.Second) // 等待正在处理的消息完成
-	log.Printf("Worker stopped")
 }

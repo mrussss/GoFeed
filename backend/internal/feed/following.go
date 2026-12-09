@@ -23,6 +23,9 @@ func (f *FeedService) followingVideos(ctx context.Context, count int, cursor *Ti
 	if f.rediscache == nil {
 		return f.followingFromMySQL(ctx, count, viewerID, cursor)
 	}
+	if f.followingV2 {
+		return f.followingRedisFirst(ctx, count, cursor, viewerID)
+	}
 	authors, err := readFeedMySQL(ctx, func(queryCtx context.Context) ([]uint, error) {
 		return f.socialRepo.ListFollowedAuthorIDs(queryCtx, viewerID)
 	})

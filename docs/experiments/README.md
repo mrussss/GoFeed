@@ -4,6 +4,10 @@
 
 本目录按实验问题索引历史报告。比较结果时，先核对被测提交、数据规模、负载、缓存状态、计时边界和统计方式。整个项目的初始基线与专项实验的基准组各有明确的适用范围。
 
+## GoFeed V2
+
+[Kafka First 点赞、活跃粉丝分发和 Redis First 实测](gofeed-v2.md)包含逐轮数据、饱和结果和复现命令。 [Kafka 分区与 Fanout 批次对照](gofeed-v2-partition-fanout.md) · [Fanout 默认批次集成验证](gofeed-v2-fanout-integration.md) · [点赞 SQL 吞吐与 Consumer 调度](gofeed-v2-like-throughput.md) · [点赞优化版 HTTP 容量](gofeed-v2-like-http-capacity.md)
+
 ## 项目初始基线
 
 - [基线测试准备](baseline/GoFeed基线测试准备.md)汇总当时的服务与依赖、Feed API 源码检查和验证步骤。

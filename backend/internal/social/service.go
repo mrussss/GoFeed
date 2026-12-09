@@ -4,18 +4,40 @@ import (
 	"context"
 	"errors"
 	"feedsystem_video_go/internal/account"
-	"feedsystem_video_go/internal/middleware/rabbitmq"
+	"feedsystem_video_go/internal/feedindex"
+	rediscache "feedsystem_video_go/internal/middleware/redis"
 	"log"
+	"time"
 )
 
-type SocialService struct {
-	repo        *SocialRepository
-	accountrepo *account.AccountRepository
-	socialMQ    *rabbitmq.SocialMQ
+type FollowPublisher interface {
+	Follow(context.Context, uint, uint) error
 }
 
-func NewSocialService(repo *SocialRepository, accountrepo *account.AccountRepository, socialMQ *rabbitmq.SocialMQ) *SocialService {
+type SocialService struct {
+	repo           *SocialRepository
+	accountrepo    *account.AccountRepository
+	socialMQ       FollowPublisher
+	followingCache *rediscache.Client
+}
+
+func NewSocialService(repo *SocialRepository, accountrepo *account.AccountRepository, socialMQ FollowPublisher) *SocialService {
 	return &SocialService{repo: repo, accountrepo: accountrepo, socialMQ: socialMQ}
+}
+
+func (s *SocialService) SetFollowingCache(cache *rediscache.Client) {
+	s.followingCache = cache
+}
+
+func (s *SocialService) evictFollowing(ctx context.Context, user uint) {
+	if s.followingCache == nil {
+		return
+	}
+	cacheCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 50*time.Millisecond)
+	defer cancel()
+	if err := s.followingCache.Del(cacheCtx, s.followingCache.Key(feedindex.FollowingKey, user)); err != nil {
+		log.Printf("invalidate following %d: %v", user, err)
+	}
 }
 
 func (s *SocialService) Follow(ctx context.Context, social *Social) error {
@@ -36,6 +58,8 @@ func (s *SocialService) Follow(ctx context.Context, social *Social) error {
 		return err
 	}
 
+	s.evictFollowing(ctx, social.FollowerID)
+
 	// 最后发 MQ（用于通知），失败只记日志不影响业务
 	if s.socialMQ != nil {
 		if err := s.socialMQ.Follow(ctx, social.FollowerID, social.VloggerID); err != nil {
@@ -55,7 +79,11 @@ func (s *SocialService) Unfollow(ctx context.Context, social *Social) error {
 		return err
 	}
 
-	return s.repo.Unfollow(ctx, social)
+	if err := s.repo.Unfollow(ctx, social); err != nil {
+		return err
+	}
+	s.evictFollowing(ctx, social.FollowerID)
+	return nil
 }
 
 func (s *SocialService) GetAllFollowers(ctx context.Context, VloggerID uint) ([]*account.Account, error) {

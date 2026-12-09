@@ -237,6 +237,14 @@ func (as *AccountService) RefreshAccessToken(ctx context.Context, refreshToken s
 			if err := as.accountRepository.UpdateToken(ctx, acc.ID, newToken); err != nil {
 				return "", 0, "", err
 			}
+			if as.cache != nil {
+				cacheCtx, cancel := context.WithTimeout(ctx, 50*time.Millisecond)
+				err := as.cache.SetBytes(cacheCtx, as.cache.Key("account:%d", acc.ID), []byte(newToken), 24*time.Hour)
+				cancel()
+				if err != nil {
+					log.Printf("failed to set cache: %v", err)
+				}
+			}
 			return newToken, acc.ID, acc.Username, nil
 		}
 	}

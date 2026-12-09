@@ -6,13 +6,12 @@ export type LikeCommand = {
   video_id: number
   desired_liked: boolean
 }
-export type LikeAccepted = { status: 'accepted'; request_id: string; command_id: string; revision: string }
+export type LikeAccepted = { status: 'accepted'; request_id: string }
 
 export async function sendCommand(command: LikeCommand, accountId: number) {
   const res = await postJson<LikeAccepted>(command.desired_liked ? '/like/like' : '/like/unlike', command,
     { authRequired: true, timeoutMs: 8000, expectedAccountId: accountId })
-  if (res?.status !== 'accepted' || res.request_id !== command.request_id ||
-      !/^[1-9][0-9]*$/.test(res.command_id) || !/^[1-9][0-9]*$/.test(res.revision)) {
+  if (res?.status !== 'accepted' || res.request_id !== command.request_id) {
     throw new ApiError('命令受理结果未知，请重试原请求', 0)
   }
   return res

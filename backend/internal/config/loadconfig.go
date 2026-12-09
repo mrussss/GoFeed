@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 )
@@ -13,6 +14,7 @@ type Config struct {
 	Server              ServerConfig          `yaml:"server"`
 	Database            DatabaseConfig        `yaml:"database"`
 	Redis               RedisConfig           `yaml:"redis"`
+	KafkaBrokers        []string              `yaml:"kafka_brokers"`
 	RabbitMQ            RabbitMQConfig        `yaml:"rabbitmq"`
 	FollowingFeed       FollowingFeedConfig   `yaml:"following_feed"`
 	FollowingFanout     FollowingFanoutConfig `yaml:"following_fanout"`
@@ -36,7 +38,7 @@ type FollowingFanoutConfig struct {
 }
 
 func DefaultFollowingFanoutConfig() FollowingFanoutConfig {
-	return FollowingFanoutConfig{InboxMaxLen: 1000, AuthorOutboxMaxLen: 500, BatchSize: 500}
+	return FollowingFanoutConfig{InboxMaxLen: 1000, AuthorOutboxMaxLen: 500, BatchSize: 2000}
 }
 
 type ServerConfig struct {
@@ -143,6 +145,9 @@ func ApplyEnvOverrides(cfg *Config) {
 			cfg.Redis.DB = db
 		}
 	}
+	if v, ok := os.LookupEnv("KAFKA_BROKERS"); ok {
+		cfg.KafkaBrokers = strings.FieldsFunc(v, func(r rune) bool { return r == ',' || r == ' ' })
+	}
 	if v := os.Getenv("RABBITMQ_HOST"); v != "" {
 		cfg.RabbitMQ.Host = v
 	}
@@ -173,6 +178,7 @@ func LoadLocalDev(filename string) (Config, bool, error) {
 
 func DefaultLocalConfig() Config {
 	cfg := Config{
+		KafkaBrokers:    []string{"127.0.0.1:9092"},
 		FollowingFeed:   DefaultFollowingFeedConfig(),
 		FollowingFanout: DefaultFollowingFanoutConfig(),
 		Server: ServerConfig{

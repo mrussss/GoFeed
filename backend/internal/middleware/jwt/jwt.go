@@ -76,6 +76,10 @@ func check(c *gin.Context, claims *auth.Claims, tokenString string, accountRepo 
 		defer cancel()
 
 		b, err := cache.GetBytes(cacheCtx, key)
+		if err != nil && accountRepo == nil && !rediscache.IsMiss(err) {
+			c.AbortWithStatusJSON(http.StatusServiceUnavailable, gin.H{"error": "session cache unavailable"})
+			return
+		}
 		if err == nil {
 			if string(b) != tokenString {
 				c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "token has been revoked"})
@@ -86,6 +90,16 @@ func check(c *gin.Context, claims *auth.Claims, tokenString string, accountRepo 
 			c.Next()
 			return
 		}
+	}
+
+	// Kafka command writes preserve revocation checks without falling back to SQL.
+	if accountRepo == nil && cache == nil {
+		c.AbortWithStatusJSON(http.StatusServiceUnavailable, gin.H{"error": "session cache unavailable"})
+		return
+	}
+	if accountRepo == nil {
+		c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "session unavailable; refresh the session"})
+		return
 	}
 
 	// Redis 故障/未启用：查 DB 兜底

@@ -7,6 +7,7 @@ import (
 	"feedsystem_video_go/internal/feed"
 	"feedsystem_video_go/internal/message"
 	"feedsystem_video_go/internal/middleware/jwt"
+	"feedsystem_video_go/internal/middleware/kafka"
 	"feedsystem_video_go/internal/middleware/rabbitmq"
 	"feedsystem_video_go/internal/middleware/ratelimit"
 	rediscache "feedsystem_video_go/internal/middleware/redis"
@@ -21,6 +22,14 @@ import (
 )
 
 func SetRouter(db *gorm.DB, cache *rediscache.Client, rmq *rabbitmq.RabbitMQ, followingFeed ...config.FollowingFeedConfig) *gin.Engine {
+	return setRouter(context.Background(), db, cache, rmq, nil, nil, followingFeed...)
+}
+
+func SetKafkaRouter(ctx context.Context, db *gorm.DB, cache *rediscache.Client, producer *kafka.Producer, brokers []string, followingFeed config.FollowingFeedConfig) *gin.Engine {
+	return setRouter(ctx, db, cache, nil, producer, brokers, followingFeed)
+}
+
+func setRouter(ctx context.Context, db *gorm.DB, cache *rediscache.Client, rmq *rabbitmq.RabbitMQ, producer *kafka.Producer, brokers []string, followingFeed ...config.FollowingFeedConfig) *gin.Engine {
 	r := gin.Default()
 	if err := r.SetTrustedProxies(nil); err != nil {
 		log.Printf("SetTrustedProxies failed: %v", err)
@@ -84,23 +93,40 @@ func SetRouter(db *gorm.DB, cache *rediscache.Client, rmq *rabbitmq.RabbitMQ, fo
 	likeRepository := video.NewLikeRepository(db)
 	likeService := video.NewLikeService(likeRepository, videoRepository)
 	likeHandler := video.NewLikeHandler(likeService)
+	likeWriteAuth := jwt.JWTAuth(accountRepository, cache)
+	if producer != nil {
+		likeWriteAuth = jwt.JWTAuth(nil, cache)
+		likeHandler.UseKafka(func(ctx context.Context, cmd video.LikeCommand) error {
+			err := producer.Publish(ctx, kafka.LikeCommands, cmd.VideoID, cmd)
+			if err != nil {
+				log.Printf("like Kafka publish: request=%q: %v", cmd.RequestID, err)
+			}
+			return err
+		})
+	}
 	likeGroup := r.Group("/like")
 	protectedLikeGroup := likeGroup.Group("")
 	protectedLikeGroup.Use(jwt.JWTAuth(accountRepository, cache))
 	{
-		protectedLikeGroup.POST("/like", likeLimiter, likeHandler.Like)
-		protectedLikeGroup.POST("/unlike", likeLimiter, likeHandler.Unlike)
+		likeGroup.POST("/like", likeWriteAuth, likeLimiter, likeHandler.Like)
+		likeGroup.POST("/unlike", likeWriteAuth, likeLimiter, likeHandler.Unlike)
 		protectedLikeGroup.POST("/isLiked", likeHandler.IsLiked)
 		protectedLikeGroup.POST("/listMyLikedVideos", likeHandler.ListMyLikedVideos)
 	}
 	// comment
 	commentRepository := video.NewCommentRepository(db)
-	commentMQ, err := rabbitmq.NewCommentMQ(rmq)
-	if err != nil {
-		log.Printf("CommentMQ init failed (mq disabled): %v", err)
-		commentMQ = nil
+	var commentPublisher video.CommentPublisher
+	if producer != nil {
+		commentPublisher = worker.NotificationPublisher{Producer: producer}
+	} else if rmq != nil {
+		mq, err := rabbitmq.NewCommentMQ(rmq)
+		if err != nil {
+			log.Printf("CommentMQ init failed: %v", err)
+		} else {
+			commentPublisher = mq
+		}
 	}
-	commentService := video.NewCommentService(commentRepository, videoRepository, cache, commentMQ)
+	commentService := video.NewCommentService(commentRepository, videoRepository, cache, commentPublisher)
 	commentHandler := video.NewCommentHandler(commentService, accountService)
 	commentGroup := r.Group("/comment")
 	{
@@ -113,13 +139,22 @@ func SetRouter(db *gorm.DB, cache *rediscache.Client, rmq *rabbitmq.RabbitMQ, fo
 		protectedCommentGroup.POST("/delete", commentLimiter, commentHandler.DeleteComment)
 	}
 	// social
-	socialMQ, err := rabbitmq.NewSocialMQ(rmq)
-	if err != nil {
-		log.Printf("SocialMQ init failed (mq disabled): %v", err)
-		socialMQ = nil
+	var followPublisher social.FollowPublisher
+	if producer != nil {
+		followPublisher = worker.NotificationPublisher{Producer: producer}
+	} else if rmq != nil {
+		mq, err := rabbitmq.NewSocialMQ(rmq)
+		if err != nil {
+			log.Printf("SocialMQ init failed: %v", err)
+		} else {
+			followPublisher = mq
+		}
 	}
 	socialRepository := social.NewSocialRepository(db)
-	socialService := social.NewSocialService(socialRepository, accountRepository, socialMQ)
+	socialService := social.NewSocialService(socialRepository, accountRepository, followPublisher)
+	if producer != nil {
+		socialService.SetFollowingCache(cache)
+	}
 	socialHandler := social.NewSocialHandler(socialService)
 	socialGroup := r.Group("/social")
 	protectedSocialGroup := socialGroup.Group("")
@@ -161,6 +196,9 @@ func SetRouter(db *gorm.DB, cache *rediscache.Client, rmq *rabbitmq.RabbitMQ, fo
 	// feed
 	feedRepository := feed.NewFeedRepository(db)
 	feedService := feed.NewFeedService(feedRepository, likeRepository, socialRepository, cache)
+	if producer != nil {
+		feedService.EnableFollowingV2()
+	}
 	videoService.SetFeedVideoEviction(feedService.EvictVideo)
 	feedHandler := feed.NewFeedHandler(feedService)
 	feedGroup := r.Group("/feed")
@@ -171,7 +209,7 @@ func SetRouter(db *gorm.DB, cache *rediscache.Client, rmq *rabbitmq.RabbitMQ, fo
 		feedGroup.POST("/listByPopularity", feedHandler.ListByPopularity)
 		feedGroup.POST("/listByTag", feedHandler.ListByTag)
 	}
-	protectedFeedGroup := feedGroup.Group("")
+	protectedFeedGroup := r.Group("/feed")
 	protectedFeedGroup.Use(jwt.JWTAuth(accountRepository, cache))
 	{
 		protectedFeedGroup.POST("/listByFollowing", feedHandler.ListByFollowing)
@@ -193,6 +231,9 @@ func SetRouter(db *gorm.DB, cache *rediscache.Client, rmq *rabbitmq.RabbitMQ, fo
 	notifGroup.Use(sseHub.SSERequireAuth())
 	sseHub.RegisterRoutes(r, notifGroup)
 
+	if producer != nil && len(brokers) > 0 {
+		go worker.RunKafkaNotifications(ctx, brokers, db, sseHub)
+	}
 	go func() {
 		if rmq != nil {
 			hub := sseHub
@@ -216,7 +257,7 @@ func SetRouter(db *gorm.DB, cache *rediscache.Client, rmq *rabbitmq.RabbitMQ, fo
 					}
 				}(q)
 			}
-		} else {
+		} else if producer == nil {
 			log.Printf("Notification SSE disabled (MQ not available)")
 		}
 	}()

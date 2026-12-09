@@ -58,3 +58,13 @@ const (
 	PopularityBucketKey    = "hot:video:1m:v2:%s"
 	PopularitySnapshotKey  = "hot:video:merge:1m:v2:%s"
 )
+
+const (
+	AuthorTimelineKey = "feed:v2:author_timeline:%d"
+	InboxKey          = "feed:v2:inbox:%d"
+	FollowingKey      = "feed:v2:following:%d"
+	ActiveKey         = "feed:v2:active:%d"
+	PullRequiredKey   = "feed:v2:pull_required_authors"
+	DeletedVideosKey  = "feed:v2:deleted_videos"
+	Ready             = "!"
+)

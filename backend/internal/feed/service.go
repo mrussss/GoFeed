@@ -20,6 +20,7 @@ import (
 )
 
 type FeedService struct {
+	followingV2  bool
 	repo         *FeedRepository
 	likeRepo     *video.LikeRepository
 	socialRepo   *social.SocialRepository
@@ -245,6 +246,19 @@ func (f *FeedService) latestCandidates(ctx context.Context, count int, cursor *T
 			return f.latestFromMySQL(ctx, count, cursor)
 		}
 		ids[i], timestamps[i] = id, at
+	}
+	if f.followingV2 {
+		cacheCtx, cancel := context.WithTimeout(ctx, 50*time.Millisecond)
+		deleted, ready, err := f.rediscache.CheckFeedSet(cacheCtx, feedindex.DeletedVideosKey, ids)
+		cancel()
+		if err != nil || !ready {
+			return f.latestFromMySQL(ctx, count, cursor)
+		}
+		for _, tombstone := range deleted {
+			if tombstone {
+				return f.latestFromMySQL(ctx, count, cursor)
+			}
+		}
 	}
 	videos, err := f.GetVideoByIDs(ctx, ids)
 	if err != nil {
