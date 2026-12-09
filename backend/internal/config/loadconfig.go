@@ -38,7 +38,7 @@ type FollowingFanoutConfig struct {
 }
 
 func DefaultFollowingFanoutConfig() FollowingFanoutConfig {
-	return FollowingFanoutConfig{InboxMaxLen: 1000, AuthorOutboxMaxLen: 500, BatchSize: 500}
+	return FollowingFanoutConfig{InboxMaxLen: 1000, AuthorOutboxMaxLen: 500, BatchSize: 2000}
 }
 
 type ServerConfig struct {
