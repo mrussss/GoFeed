@@ -38,6 +38,17 @@ type likeRelation struct{ video, account uint }
 // ApplyKafkaLikes receives a single partition in broker order. Deduplication
 // precedes coalescing so a retried old intent cannot hide a fresh one.
 func (r *LikeRepository) ApplyKafkaLikes(ctx context.Context, commands []LikeCommand) ([]uint, error) {
+	return r.applyKafkaLikes(ctx, commands, updateLikeCountsIndividually)
+}
+
+type likeCountDelta struct {
+	id    uint
+	delta int64
+}
+
+type updateLikeCounts func(*gorm.DB, []likeCountDelta) error
+
+func (r *LikeRepository) applyKafkaLikes(ctx context.Context, commands []LikeCommand, updateCounts updateLikeCounts) ([]uint, error) {
 	var changed []uint
 	if len(commands) == 0 {
 		return changed, nil
@@ -99,7 +110,7 @@ func (r *LikeRepository) ApplyKafkaLikes(ctx context.Context, commands []LikeCom
 		if err := tx.Create(&pending).Error; err != nil {
 			return err
 		}
-		changed, err = applyKafkaLikeTargets(tx, targets, existing)
+		changed, err = applyKafkaLikeTargets(tx, targets, existing, updateCounts)
 		return err
 	}, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
 	return changed, err
@@ -119,7 +130,7 @@ func existingLikeRequests(tx *gorm.DB, commands []LikeCommand) (map[likeIdentity
 	return seen, err
 }
 
-func applyKafkaLikeTargets(tx *gorm.DB, targets map[likeRelation]bool, videoIDs []uint) ([]uint, error) {
+func applyKafkaLikeTargets(tx *gorm.DB, targets map[likeRelation]bool, videoIDs []uint, updateCounts updateLikeCounts) ([]uint, error) {
 	if len(targets) == 0 {
 		return nil, nil
 	}
@@ -167,17 +178,30 @@ func applyKafkaLikeTargets(tx *gorm.DB, targets map[likeRelation]bool, videoIDs 
 			return nil, err
 		}
 	}
+	var changes []likeCountDelta
 	var changed []uint
 	for _, id := range videoIDs {
 		if delta := deltas[id]; delta != 0 {
-			if err := tx.Model(&Video{}).Where("id = ?", id).
-				UpdateColumn("likes_count", gorm.Expr("likes_count + ?", delta)).Error; err != nil {
-				return nil, err
-			}
+			changes = append(changes, likeCountDelta{id: id, delta: delta})
 			changed = append(changed, id)
 		}
 	}
+	if len(changes) > 0 {
+		if err := updateCounts(tx, changes); err != nil {
+			return nil, err
+		}
+	}
 	return changed, nil
+}
+
+func updateLikeCountsIndividually(tx *gorm.DB, changes []likeCountDelta) error {
+	for _, change := range changes {
+		if err := tx.Model(&Video{}).Where("id = ?", change.id).
+			UpdateColumn("likes_count", gorm.Expr("likes_count + ?", change.delta)).Error; err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (r *LikeRepository) PruneLikeRequests(ctx context.Context, cutoff time.Time) error {
