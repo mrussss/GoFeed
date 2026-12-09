@@ -297,7 +297,9 @@ func TestLikeKafkaSchedulingThroughput(t *testing.T) {
 		for _, workload := range []string{"mixed", "hot50"} {
 			for _, mode := range modes {
 				t.Run(fmt.Sprintf("%s/%s/%d", workload, mode, round), func(t *testing.T) {
-					runLikeKafkaCase(t, db, repo.ApplyKafkaLikes, cache, broker, workload, mode, "baseline", round, 2400, 12*time.Second)
+					runLikeKafkaCase(t, db, func(ctx context.Context, commands []video.LikeCommand) ([]uint, error) {
+						return video.ApplyLikeBatchCountsIndividuallyForLab(repo, ctx, commands)
+					}, cache, broker, workload, mode, "baseline", round, 2400, 12*time.Second)
 				})
 			}
 		}

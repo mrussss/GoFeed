@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"log"
 	"slices"
+	"strings"
 	"time"
 
 	"gorm.io/gorm"
@@ -36,9 +37,11 @@ type likeIdentity struct {
 type likeRelation struct{ video, account uint }
 
 // ApplyKafkaLikes receives a single partition in broker order. Deduplication
-// precedes coalescing so a retried old intent cannot hide a fresh one.
+// precedes coalescing so a retried old intent cannot hide a fresh one. A batch
+// that changes one video keeps the original single-row update; a batch that
+// changes several videos aggregates the deltas into one CASE update.
 func (r *LikeRepository) ApplyKafkaLikes(ctx context.Context, commands []LikeCommand) ([]uint, error) {
-	return r.applyKafkaLikes(ctx, commands, updateLikeCountsIndividually)
+	return r.applyKafkaLikes(ctx, commands, updateLikeCountsAdaptively)
 }
 
 type likeCountDelta struct {
@@ -202,6 +205,35 @@ func updateLikeCountsIndividually(tx *gorm.DB, changes []likeCountDelta) error {
 		}
 	}
 	return nil
+}
+
+func updateLikeCountsAdaptively(tx *gorm.DB, changes []likeCountDelta) error {
+	if len(changes) <= 1 {
+		return updateLikeCountsIndividually(tx, changes)
+	}
+	return updateLikeCountsMerged(tx, changes)
+}
+
+// updateLikeCountsMerged collapses every per-video delta in the transaction
+// into one statement. Video rows are already locked in ascending order, so the
+// CASE update does not introduce a new lock-order cycle.
+func updateLikeCountsMerged(tx *gorm.DB, changes []likeCountDelta) error {
+	query, args := mergedLikeCountUpdate(changes)
+	return tx.Exec(query, args...).Error
+}
+
+func mergedLikeCountUpdate(changes []likeCountDelta) (string, []any) {
+	var query strings.Builder
+	query.WriteString("UPDATE `videos` SET likes_count = likes_count + CASE id")
+	args := make([]any, 0, len(changes)*2+1)
+	ids := make([]uint, 0, len(changes))
+	for _, change := range changes {
+		query.WriteString(" WHEN ? THEN ?")
+		args = append(args, change.id, change.delta)
+		ids = append(ids, change.id)
+	}
+	query.WriteString(" ELSE 0 END WHERE id IN ?")
+	return query.String(), append(args, ids)
 }
 
 func (r *LikeRepository) PruneLikeRequests(ctx context.Context, cutoff time.Time) error {

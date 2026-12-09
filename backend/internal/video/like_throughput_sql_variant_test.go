@@ -22,10 +22,10 @@ func TestLikeBatchCountSQLThroughput(t *testing.T) {
 	if flush != 1 {
 		t.Fatalf("expected flush=1, got %d", flush)
 	}
-	before := repo.ApplyKafkaLikes
-	after := func(ctx context.Context, commands []video.LikeCommand) ([]uint, error) {
-		return video.ApplyLikeBatchCountsForLab(repo, ctx, commands)
+	before := func(ctx context.Context, commands []video.LikeCommand) ([]uint, error) {
+		return video.ApplyLikeBatchCountsIndividuallyForLab(repo, ctx, commands)
 	}
+	after := repo.ApplyKafkaLikes
 	for round := 1; round <= 2; round++ {
 		for _, workload := range []string{"hot", "mixed"} {
 			for _, batch := range []int{50, 200} {
@@ -90,10 +90,10 @@ func TestLikeBatchCountCorrectness(t *testing.T) {
 		likeLabVerifyCounts(t, db, 10)
 		return result
 	}
-	before := run(repo.ApplyKafkaLikes)
-	after := run(func(ctx context.Context, batch []video.LikeCommand) ([]uint, error) {
-		return video.ApplyLikeBatchCountsForLab(repo, ctx, batch)
+	before := run(func(ctx context.Context, batch []video.LikeCommand) ([]uint, error) {
+		return video.ApplyLikeBatchCountsIndividuallyForLab(repo, ctx, batch)
 	})
+	after := run(repo.ApplyKafkaLikes)
 	if !reflect.DeepEqual(before, after) || !slices.Equal(after.counts, []int64{1, 1, 0}) ||
 		!slices.Equal(after.changed[1], []uint{2, 3}) || !slices.Equal(after.changed[2], []uint{2, 3}) || len(after.changed[3]) != 0 ||
 		!slices.Contains(after.results, "invalid_video") {
@@ -122,10 +122,10 @@ func TestLikeKafkaSQLFactorial(t *testing.T) {
 					name  string
 					apply likeLabApply
 				}{
-					{"factorial-original", repo.ApplyKafkaLikes},
-					{"factorial-case", func(ctx context.Context, commands []video.LikeCommand) ([]uint, error) {
-						return video.ApplyLikeBatchCountsForLab(repo, ctx, commands)
+					{"factorial-original", func(ctx context.Context, commands []video.LikeCommand) ([]uint, error) {
+						return video.ApplyLikeBatchCountsIndividuallyForLab(repo, ctx, commands)
 					}},
+					{"factorial-case", repo.ApplyKafkaLikes},
 				}
 				if round%2 == 0 {
 					slices.Reverse(arms)

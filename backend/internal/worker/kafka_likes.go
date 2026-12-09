@@ -7,6 +7,7 @@ import (
 	"errors"
 	"expvar"
 	"log"
+	"sync"
 	"time"
 
 	"feedsystem_video_go/internal/middleware/kafka"
@@ -16,26 +17,51 @@ import (
 	"github.com/twmb/franz-go/pkg/kgo"
 )
 
+const likeConsumerGroup = "like-applier-v2"
+
+// RunKafkaLikes starts one independent consumer per like partition in the
+// shared consumer group. In steady state each member owns a single partition,
+// so a slow partition no longer holds back the offsets of the others.
 func RunKafkaLikes(ctx context.Context, brokers []string, producer *kafka.Producer, repo *video.LikeRepository, cache *rediscache.Client) {
-	kafka.Consume(ctx, brokers, kafka.LikeCommands, "like-applier-v2", LikeCommandBatchSize, LikeCommandMaxWait,
-		func(ctx context.Context, records []*kgo.Record) error {
-			commands := make([]video.LikeCommand, 0, len(records))
-			for _, record := range records {
-				command, err := decodeKafkaLike(record)
-				if err != nil {
-					if err := producer.Quarantine(ctx, record, command.RequestID, err); err != nil {
+	runKafkaLikes(ctx, brokers, kafka.LikeCommands, likeConsumerGroup, producer, repo, cache, nil)
+}
+
+// runKafkaLikes is the production loop with explicit topic and group so an
+// integration test can use an isolated topic. afterCommit, when set, observes
+// the batch after the MySQL commit and before the Kafka offset commit.
+func runKafkaLikes(ctx context.Context, brokers []string, topic, group string, producer *kafka.Producer,
+	repo *video.LikeRepository, cache *rediscache.Client, afterCommit func(context.Context, []uint)) {
+	var consumers sync.WaitGroup
+	consumers.Add(kafka.Partitions)
+	for range kafka.Partitions {
+		go func() {
+			defer consumers.Done()
+			kafka.Consume(ctx, brokers, topic, group, LikeCommandBatchSize, LikeCommandMaxWait,
+				func(ctx context.Context, records []*kgo.Record) error {
+					commands := make([]video.LikeCommand, 0, len(records))
+					for _, record := range records {
+						command, err := decodeKafkaLike(record)
+						if err != nil {
+							if err := producer.Quarantine(ctx, record, command.RequestID, err); err != nil {
+								return err
+							}
+							continue
+						}
+						commands = append(commands, command)
+					}
+					changed, err := repo.ApplyKafkaLikes(ctx, commands)
+					if err != nil {
 						return err
 					}
-					continue
-				}
-				commands = append(commands, command)
-			}
-			changed, err := repo.ApplyKafkaLikes(ctx, commands)
-			if err == nil {
-				invalidateLikeCaches(ctx, cache, changed)
-			}
-			return err
-		})
+					if afterCommit != nil {
+						afterCommit(ctx, changed)
+					}
+					invalidateLikeCaches(ctx, cache, changed)
+					return nil
+				})
+		}()
+	}
+	consumers.Wait()
 }
 
 func decodeKafkaLike(record *kgo.Record) (video.LikeCommand, error) {

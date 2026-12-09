@@ -4,7 +4,7 @@
 
 ## 运行
 
-默认 Compose 启动单节点 Kafka KRaft，并由 `kafka-topics` 初始化 Topic。两个主 Topic 固定四分区，消息键是视频 ID 的八字节大端编码，分区使用 FNV-1a 64 对四取模。Kafka 客户端开启幂等发送和全 ISR 确认。消费者在 Redis 投影或 MySQL 批事务成功后提交 Offset，失败时从已提交 Offset 重新消费。应用处理并提交后才释放再平衡。Kafka 不可用时，写入请求最多等待 3 秒的 Broker 确认，超时重试沿用原 RequestID。单 Broker 的复制因子为 1，节点和数据卷故障的恢复能力取决于基础设施备份。
+默认 Compose 启动单节点 Kafka KRaft，并由 `kafka-topics` 初始化 Topic。两个主 Topic 固定四分区，消息键是视频 ID 的八字节大端编码，分区使用 FNV-1a 64 对四取模。Kafka 客户端开启幂等发送和全 ISR 确认。消费者在 Redis 投影或 MySQL 批事务成功后提交 Offset，失败时从已提交 Offset 重新消费。应用处理并提交后才释放再平衡。点赞 Topic 由同一 Worker 进程内的四个独立 Consumer 组成同一消费组，稳定态每个成员认领一个分区并独立提交 Offset；单个分区阻塞不会拖住其他分区。Kafka 不可用时，写入请求最多等待 3 秒的 Broker 确认，超时重试沿用原 RequestID。单 Broker 的复制因子为 1，节点和数据卷故障的恢复能力取决于基础设施备份。
 
 | Topic | 消费组 | 职责 |
 | --- | --- | --- |
@@ -48,5 +48,5 @@ V1 Redis 索引和 Like Revision 字段在回滚窗口内保留。默认部署�
 - 关注缓存有效期为 30 秒，关注和取关提交后立即失效。并发回填旧关系的窗口至多一个有效期。已取消关注的候选通过当前缓存中的作者集合过滤。
 - 视频发布和删除与视频 Outbox 同事务。发布可见性随 Relay、消费者积压和每个事件的粉丝扫描而变化。积压未清空时，仍可能出现短暂缺项。可以在独立环境重放相同 Kafka 记录核验索引。
 - 删除事件写 Tombstone，并从相应时间线移除成员。Feed 在使用 L1 前检查删除标记。删除标记保留在 MySQL 视频删除 Outbox 中，供 Redis 数据丢失后的重建。
-- 点赞计数以 MySQL 为准。提交后尽力删除视频实体缓存，失败时仍提交 Offset。旧值受 Redis 实体缓存 60 秒及 API L1 5 秒的有效期约束。Worker 的诊断端口 `/debug/vars` 暴露 `gofeed_v2_like_cache_del_failures`。
+- 点赞计数以 MySQL 为准。多视频批次先按视频聚合非零 Delta，再用一条 `CASE id` UPDATE 提交；只改变一个视频时保留原单行 UPDATE。计数更新仍位于已持有视频行锁的同一事务内。提交后尽力删除视频实体缓存，失败时仍提交 Offset。旧值受 Redis 实体缓存 60 秒及 API L1 5 秒的有效期约束。Worker 的诊断端口 `/debug/vars` 暴露 `gofeed_v2_like_cache_del_failures`。
 - V2 幂等记录保留 30 天。部署前设定主 Topic 的保留期，新建 Compose Topic 默认使用 30 天。已有 Topic 的参数可用 `kafka-configs.sh` 查看和调整。

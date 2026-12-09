@@ -71,7 +71,7 @@ K0 使用原先的全局 Poll 50 与跨分区提交屏障。K1 将全局 Poll �
 
 累计完成 88 个 SQL 用例和 28 个 Kafka 吞吐用例，Kafka 共受理并核对 857,600 条命令。除了 2,400 档的一次发送超时，3,200 档有三个原 SQL/K2 用例在首跑出现 Producer 投递超时，三个同条件用例重跑均完整通过。表格以完整样本计算吞吐，短窗口与投递超时都限制了长期容量和可用性结论。 `go vet` 与 Go race 测试均通过。
 
-实验结论支持把 K2 和合并 UPDATE 分开评估上线。K2 的稳态实验依赖消费组四个成员，生产启用前还需验证多 Worker 副本下的组成员调度和长时间服务波动。点赞服务当前仍使用 K0 和逐视频 UPDATE。 [完整 Kafka 数据](../perf-evidence/like-throughput/kafka-throughput.csv)
+实验结论支持把 K2 和合并 UPDATE 分开评估上线。K2 的稳态实验依赖消费组四个成员，生产启用前还需验证多 Worker 副本下的组成员调度和长时间服务波动。正式链路现已采用 K2 与自适应合并 UPDATE；本报告数据保留为切换前基线。 [完整 Kafka 数据](../perf-evidence/like-throughput/kafka-throughput.csv)
 
 ## 复现环境
 
