@@ -186,6 +186,7 @@ func likeLabRecord(topic string, command video.LikeCommand) *kgo.Record {
 type likeAppliedBatch struct {
 	at, sqlStart time.Time
 	applied      int
+	partition    int32
 }
 
 type likeKafkaMetrics struct {
@@ -206,7 +207,7 @@ func (m *likeKafkaMetrics) record(at, started time.Time, records []*kgo.Record) 
 			fresh++
 		}
 	}
-	m.batches = append(m.batches, likeAppliedBatch{at: at, sqlStart: started, applied: fresh})
+	m.batches = append(m.batches, likeAppliedBatch{at: at, sqlStart: started, applied: fresh, partition: records[0].Partition})
 }
 
 func applyLikeKafkaLab(ctx context.Context, records []*kgo.Record, apply likeLabApply, cache *rediscache.Client, metrics *likeKafkaMetrics) error {
@@ -231,7 +232,11 @@ func applyLikeKafkaLab(ctx context.Context, records []*kgo.Record, apply likeLab
 			keys = append(keys, cache.Key("video:detail:id=%d", id), cache.Key("video:entity:%d", id))
 		}
 		delCtx, cancel := context.WithTimeout(ctx, 50*time.Millisecond)
+		deleteStarted := time.Now()
 		_ = cache.Del(delCtx, keys...)
+		if probe, _ := ctx.Value(likeLabProbeKey{}).(*likeLabProbe); probe != nil {
+			probe.add("redis_del", deleteStarted)
+		}
 		cancel()
 	}
 	return nil
@@ -242,14 +247,17 @@ func likeKafkaReconcile(t *testing.T, db *gorm.DB, inputs []video.LikeCommand) {
 	likeLabVerifyCounts(t, db, len(inputs))
 	var receipts []video.LikeRequestDedup
 	needLikeLab(t, db.Find(&receipts).Error)
+	expected := make(map[string]video.LikeCommand, len(inputs))
+	for _, cmd := range inputs {
+		expected[cmd.RequestID] = cmd
+	}
 	for _, got := range receipts {
-		i, err := strconv.Atoi(got.RequestID)
-		if err != nil || i < 0 || i >= len(inputs) {
+		want, ok := expected[got.RequestID]
+		if !ok {
 			t.Fatalf("unexpected receipt %q", got.RequestID)
 		}
-		want := inputs[i]
 		if got.AccountID != want.AccountID || got.VideoID != want.VideoID || got.DesiredLiked != want.DesiredLiked || got.Result != "applied" {
-			t.Fatalf("receipt %d mismatches its request", i)
+			t.Fatalf("receipt %q mismatches its request", got.RequestID)
 		}
 	}
 	type rel struct{ video, account uint }
