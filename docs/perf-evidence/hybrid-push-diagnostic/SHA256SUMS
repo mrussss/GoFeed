@@ -1,5 +1,5 @@
 6aeb1478368c7ba5d9e0971ee9d8da66a2b87bbcb6528853c3c932e89c58978e  docs/experiments/reports/GoFeed_Hybrid_Push读取收益诊断报告.md
-48009816b37c674730469a703d29f5818d0e5ca7ff629af1bf08a2b88b384c02  docs/perf-evidence/hybrid-push-diagnostic/README.md
+1e0088c607d177d86018bb1235bb13a1ba75564fa3bd762d7d3449ca950ed640  docs/perf-evidence/hybrid-push-diagnostic/README.md
 5df45f14ff1ca19e4dd84c4e5ba10f274e78536b9455ac464eca071170e5059f  docs/perf-evidence/hybrid-push-diagnostic/measured/attempts.csv
 2cfd4f4257c1c0a5952f510bafd4626f968aae4c492312308646c5cb850322a5  docs/perf-evidence/hybrid-push-diagnostic/measured/build.json
 b283c893d1acbe834d05403b5914de9e637f44ea452cdfaf15954d6b6978af92  docs/perf-evidence/hybrid-push-diagnostic/measured/history.log

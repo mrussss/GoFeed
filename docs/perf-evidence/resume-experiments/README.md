@@ -1,6 +1,8 @@
 # GoFeed 简历对照实验归档
 
-生产基准为 GitHub `main` 的 `e894c9e99094c0c1dce629b2c47472ea5505ec01`。实验只增加 Go 测试、脚本和证据。两个实验各自使用隔离的 Compose 项目，同一实验的两臂在同一组容器内交替运行。每次脚本执行都会新建时间戳目录和实验卷，停止后保留已写文件、容器和卷。运行时依次使用本机端口 13307、16379，点赞另用 29092，请串行运行。
+[返回性能实验证据索引](../README.md)
+
+实测基于合入 V2 的提交 `e894c9e99094c0c1dce629b2c47472ea5505ec01`，对照入口由 Go 测试装配。两个实验各自使用隔离的 Compose 项目，同一实验的两组实现共用容器并交替运行。每次执行会新建时间戳目录，退出时停止容器并保留证据和数据卷。
 
 ## 正式运行
 
@@ -20,6 +22,8 @@
 来源见 [点赞调度与 SQL](../../experiments/gofeed-v2-like-throughput.md)、[点赞 HTTP 容量](../../experiments/gofeed-v2-like-http-capacity.md)、[V2 读写实验](../../experiments/gofeed-v2.md)、[Fanout 集成](../../experiments/gofeed-v2-fanout-integration.md) 和 [Feed 读取验收](../../experiments/reports/GoFeed_Feed读取改造与验收.md)。
 
 ## 复现和独立核算
+
+从仓库根目录运行，需要 Go 1.24.5、Python 3 和支持 `!override` 的 Docker Compose。两个实验都绑定回环端口 `13307`（MySQL）和 `16379`（Redis），点赞另用 `29092`（Kafka），请串行执行。环境记录使用 `HEAD` 和本地的 `origin/main` 远端跟踪引用。 [实验 Compose 覆盖配置](../like-throughput/compose.lab.yml)
 
 ```bash
 bash docs/perf-evidence/resume-experiments/like/run.sh smoke

@@ -2,7 +2,7 @@
 
 [返回性能实验证据索引](../README.md)
 
-[诊断报告](../../experiments/reports/GoFeed_Hybrid_Push读取收益诊断报告.md)基于本地 `main` 的 `e9f1e4f82654951100250f617ac7b290bc92738f`。本目录中的 Go 文件只由运行器复制进临时源码树。运行器从该 Git 提交导出 `backend/`，在副本加入按测试上下文筛选作者和计时的代码。Current 保留全部关注作者。InboxOnly 使用已由夹具证明为空的 Outbox 集合。功能测试传入明确需要读 Outbox 的作者集合。
+本实验基于 V1 的 `e9f1e4f82654951100250f617ac7b290bc92738f`。复现时请用包含本目录归档的隔离仓库副本，并让该副本的本地 `main` 指向此提交。运行器会核对 `main`，从该提交导出 `backend/`，再把本目录的测试和计时代码加入临时源码树。实验的 Current 读取全部关注作者的 Outbox，InboxOnly 跳过夹具已证明为空的 Outbox。 [V1 诊断报告](../../experiments/reports/GoFeed_Hybrid_Push读取收益诊断报告.md)
 
 在回环地址准备独立的 MySQL 8.0.46 和 Redis 7.4.11，MySQL 使用空库 `gofeed_read_test`，Redis 使用 DB 15。Go 使用 1.24.5，Python 需要支持 `tarfile.extractall(filter=...)`。在本机设置 `FEED_READ_TEST_DSN`（包含 `parseTime=true`）和 `C_TEST_REDIS_ADDR`。确保只有本实验使用该 Redis 实例，实例计数差值才有意义。用新的输出目录运行。
 

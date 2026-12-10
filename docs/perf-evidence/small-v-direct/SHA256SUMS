@@ -1,5 +1,5 @@
 c7dc101af55ac200722fb2d791cd4506dc211e4fec4c7fb6b43929e8cb745303  docs/experiments/reports/GoFeed_小V_PushPull直接对照实验.md
-6c5ceace93f34831cfe6b9fe3fcc275566f8da5c53c578de3d598f58cadf9c61  docs/perf-evidence/small-v-direct/README.md
+6e18f4669847c236fe7108b8007dad5d180cd2ee14fe6044a48809f7bd4ca75b  docs/perf-evidence/small-v-direct/README.md
 bbc96e6385dbfc13826b8eb4f2acec006df18e20ed651082c213d402857ade32  docs/perf-evidence/small-v-direct/measured/attempts.csv
 c01ec8653280437ece4810fb28e26e6eeb43ab31e266917c4fc053a40216a52a  docs/perf-evidence/small-v-direct/measured/build.json
 ef33683f87c969694d01d85da48acf3c56b0b8f28d6e4ee9db4bf57be8636b96  docs/perf-evidence/small-v-direct/measured/environment.log

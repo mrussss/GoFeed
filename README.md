@@ -15,22 +15,22 @@
 
 ## 主要功能
 
-- 🎥 **刷视频** · 沉浸式滚动播放，切换最新流、关注流、点赞榜与热榜，也可以按话题浏览。
+- 🎥 **刷视频** · 首页支持沉浸式滚动播放，可切换推荐（最新作品）、关注和点赞榜，另有独立热榜页。后端提供按话题查询接口。
 - 📤 **发作品** · 上传视频和封面，大文件支持分片、校验、失败重试和断点续传。
 - 💬 **找创作者** · 从作品进入作者主页，关注、点赞、评论，也可以向关注或粉丝列表中的用户发私信。
 - 🔔 **接收通知** · 后端提供评论、`@提及` 和关注通知，支持查询未读数、标记已读和通过 SSE 接收事件。
 
 ## 🎯 项目亮点
 
-- **关注流混合分发** · 每条作品进入 Author Timeline，Push 作者额外写活跃粉丝 Inbox。暖路径归并 Inbox 与当前或曾经采用 Pull 的作者时间线。
-- **Redis First 关注流读取** · 缓存关注作者列表，每路先拉 3 条，按复合游标和最大堆归并。时间线缺失或分页超出保留范围时，受控回源 MySQL。
-- **Kafka First 点赞** · Kafka 确认接收后返回 `202 Accepted`。同一视频固定进入一个分区，Worker 按 RequestID 去重，并批量提交点赞关系和计数。
+- **关注流混合分发** · 所有作品都写入作者时间线，Push 作品额外写入活跃粉丝的 Inbox。Worker 默认每页扫描 2,000 条关注关系。
+- **Redis First 关注流读取** · 暖路径归并 Inbox 和需要 Pull 的作者时间线。首次打开、翻到活跃区间之前或暖路径不足一页时读取全部关注作者的时间线。每路先取 3 条，再按复合游标用最大堆归并。索引缺失、裁剪或 Redis 异常时可回源 MySQL。
+- **Kafka First 点赞** · Kafka 确认后返回 `202 Accepted`。四个消费组成员独立处理各自分区，按账号与 `request_id` 去重，并在同一 MySQL 事务批量更新点赞关系和计数。
 
-[V2 迁移说明](docs/engineering/gofeed-v2.md) · [V2 性能实验](docs/experiments/gofeed-v2.md)
+[V2 迁移说明](docs/engineering/gofeed-v2.md) · [性能实验与 HTTP 对照](docs/experiments/README.md)
 
 ## 快速启动
 
-使用 Docker Compose 从仓库根目录启动整套服务。需要自定义账号密码、库名或 JWT 密钥时，可先复制 [.env.example](.env.example) 为 `.env` 并修改对应值。
+使用 Docker Compose 从仓库根目录启动整套服务。可在 `.env` 中设置 `MYSQL_ROOT_PASSWORD`、`MYSQL_DATABASE`、`REDIS_PASSWORD`、`JWT_SECRET` 和 `KAFKA_HOST_PORT`。 [环境变量模板](.env.example)
 
 ```bash
 docker compose up -d --build --wait
@@ -45,19 +45,24 @@ curl -fsS http://localhost:8080/healthz
 
 [默认 Compose](docker-compose.yml) 启动前端、API、Worker、MySQL、Redis 和 Kafka。上传的媒体文件保存在 `backend_uploads` 卷，由 API 通过 `/static/` 提供访问。
 
-**第一次体验**可以注册两个账号，先用其中一个关注另一个，再用作者账号发布视频。回到关注账号打开关注流，就可以试着刷到新作品、点赞和评论。
+**第一次体验**可以注册两个账号，先用其中一个关注另一个，再用作者账号发布视频。视频经 Worker 分发后，关注者可以在关注流刷到新作品、点赞和评论。
 
 ### 本地开发
 
-使用 Go 1.24.5、Node.js 22 和 Docker Compose。在根目录启动依赖，等待就绪后运行开发脚本。
+使用 Go 1.24.5、Node.js 22 和 Docker Compose。在仓库根目录执行开发脚本。
 
 ```bash
 bash start.sh
 ```
 
-[`start.sh`](start.sh) 用 Compose 启动依赖，在本机运行 Go API、Worker 和 Vite。本机 MySQL 通过 `3307` 访问。修改依赖地址或凭据后，请同步更新 [本机配置](backend/configs/config.compose-local.yaml) 或环境变量。
+脚本用 Compose 启动依赖，在本机运行 Go API、Worker 和 Vite。本机 MySQL 通过 `3307` 访问。Compose 读取根目录 `.env`，本机 Go 进程读取 YAML 和已导出的环境变量。改过依赖地址或凭据时，请同步配置本机进程。例如，修改 Kafka 主机端口后可导出 `KAFKA_BROKERS=127.0.0.1:<端口>`，需要重启后保持会话时可导出固定的 `JWT_SECRET`。 [开发脚本](start.sh) · [本机配置](backend/configs/config.compose-local.yaml)
 
-也可以先运行 `docker compose up -d --wait mysql redis kafka-topics`，再分别启动三个进程。
+也可以先在根目录启动依赖并初始化 Topic，再用三个终端分别从根目录启动应用进程。
+
+```bash
+docker compose up -d --wait mysql redis kafka
+docker compose run --rm kafka-topics
+```
 
 ```bash
 cd backend && CONFIG_PATH=configs/config.compose-local.yaml go run ./cmd
@@ -105,15 +110,15 @@ flowchart LR
 
 ## API 导览
 
-以下路径以 Go API 为准。通过前端入口访问时，使用 `/api` 前缀。
+以下路径以 Go API 为准。通过前端入口访问时，使用 `/api` 前缀。除 SSE 和健康检查等 GET 入口外，下表列出的应用接口使用 POST。
 
 | 路径 | 功能 |
 | --- | --- |
 | `/account/*` | 注册、登录、刷新 Token、退出、改名改密、资料和个人主页 |
 | `/video/*` | 普通与分片上传、封面、发布、删除、详情和作者作品 |
-| `/feed/listLatest`、`/feed/listByFollowing` | 最新流与登录后的关注流。首屏省略游标，翻页时成对传入 `latest_time` 和 `id_before`，值来自上一页的 `next_time` 和 `next_id_before`。 |
+| `/feed/listLatest`、`/feed/listByFollowing` | 最新流与登录后的关注流。首屏传 `{"limit":10}`，翻页时成对传入 `latest_time`（Unix 毫秒）和 `id_before`，值来自上一页的 `next_time` 和 `next_id_before`。 |
 | `/feed/listLikesCount`、`/feed/listByPopularity`、`/feed/listByTag` | 点赞榜、热榜和话题流 |
-| `/like/*` | 点赞和取消点赞的异步受理、点赞状态、已赞视频 |
+| `/like/*` | 点赞和取消点赞需要 `request_id`、`video_id`、`desired_liked`。同一操作重试时复用原请求字段。通过 `/like/isLiked` 和 `/like/listMyLikedVideos` 查询已应用的状态。 |
 | `/comment/*`、`/social/*` | 发布和删除评论、`@username` 提及、关注与取关、粉丝和关注列表 |
 | `/message/*`、`/notification/*` | 私信、通知列表、未读统计和标记已读。`GET /notification/stream` 提供 SSE 通知。 |
 
@@ -129,7 +134,7 @@ flowchart LR
 | `test/` | Postman 集合及关注流分发实验数据 |
 | `.github/workflows/` | CI 配置 |
 
-📊 [V1 性能实验报告](docs/experiments/README.md)记录了关注流推拉对照、Feed 读取治理和点赞链路的实验条件与结果。[实验证据](docs/perf-evidence/README.md)提供逐轮数据、日志、执行计划和复现方法。
+性能实验涵盖 V2 点赞吞吐和 HTTP 容量、Fanout 批次、关注流读取，以及 V1 基线和专项对照。各项报告注明被测版本与负载。 [实验报告](docs/experiments/README.md) · [逐轮数据与复现](docs/perf-evidence/README.md)
 
 ## 开发验证
 

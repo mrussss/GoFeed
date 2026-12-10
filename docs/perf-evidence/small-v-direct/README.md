@@ -2,7 +2,7 @@
 
 [返回性能实验证据索引](../README.md)
 
-[实验报告](../../experiments/reports/GoFeed_小V_PushPull直接对照实验.md)以 `71f9713b394c90ed1d0b0d2334566860cd6207bf` 为基准。运行器从该 SHA 导出 `backend/` 到临时目录，仅在临时副本注入策略选择和整页回源计数。测试使用正式 `Publish`、快照解析、`writeFollowingCandidates` 和 `FeedService.ListByFollowing`。数据库连接池与 Redis 超时使用项目参数。RabbitMQ、Relay、全局时间线消费者与 ACK 不在实验路径中。
+本实验使用 V1 基准 `71f9713b394c90ed1d0b0d2334566860cd6207bf`。复现时请用包含本目录归档的隔离仓库副本，并让该副本的本地 `main` 指向此提交。运行器核对 `main` 后导出 `backend/`，在临时源码树加入策略选择和整页回源计数。测试直接调用当时的发布、关注流投影与读取逻辑，计时边界为 Go 进程内调用。 [V1 实验报告](../../experiments/reports/GoFeed_小V_PushPull直接对照实验.md)
 
 在 Linux 上准备回环绑定的独立 MySQL 8.0.46 与 Redis 7.4.11，使用 Go 1.24.5 和支持 `tarfile.extractall(filter=...)` 的 Python。将 `SMALLV_MYSQL_DSN` 设置为实验实例专用 MySQL DSN，数据库名留空，账号须能创建与清理临时库。将 `SMALLV_REDIS_ADDR` 设置为独立 Redis 的回环地址与端口，使用 DB 15。实例只允许本实验产生 MySQL、Redis 命令，测量依赖实例计数差值。密码只在本机提供。
 

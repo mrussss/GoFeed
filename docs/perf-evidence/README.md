@@ -2,9 +2,20 @@
 
 [返回文档首页](../README.md) · [实验报告索引](../experiments/README.md)
 
-这里保存实验报告用到的逐轮数据、日志、构建记录和复现脚本。从下表找到对应的报告，再打开数据核对。跨实验的结论见[实验总验收与已知边界](../experiments/reports/GoFeed_实验总验收与已知边界.md)。
+这里保存 V2 与历史版本的逐轮数据、日志、构建记录和复现脚本。每项数据的被测版本与计时方式以对应报告为准。
 
 ## 按问题查证据
+
+| V2 实验 | 报告 | 数据或复现入口 |
+| --- | --- | --- |
+| 默认 Kafka、Redis 关注流和运行边界 | [V2 端到端实验](../experiments/gofeed-v2.md) | [V2 实验数据](v2/) |
+| Kafka 分区数与粉丝分页批次 | [分区与 Fanout 对照](../experiments/gofeed-v2-partition-fanout.md) · [Fanout 集成验证](../experiments/gofeed-v2-fanout-integration.md) | [分区与批次实验](partition-fanout/) · [集成运行器与结果](fanout-integration/) |
+| 点赞消费者调度、SQL 更新和 HTTP 容量 | [调度与 SQL 对照](../experiments/gofeed-v2-like-throughput.md) · [优化版 HTTP 容量](../experiments/gofeed-v2-like-http-capacity.md) | [吞吐实验](like-throughput/) · [容量实验](like-capacity/) |
+| 同一主线的 HTTP 对照 | [同步 MySQL 与 Kafka 受理](../experiments/gofeed-resume-like-http-comparison.md) · [Pure Pull 与 Hybrid 暖路径](../experiments/gofeed-resume-feed-read-comparison.md) | [归档、复现与独立核算](resume-experiments/README.md) |
+
+### V1 与历史基线
+
+跨实验的历史结论见 V1 总验收。 [实验总验收与已知边界](../experiments/reports/GoFeed_实验总验收与已知边界.md)
 
 | 要核对的问题 | 先看报告 | 再看数据 |
 | --- | --- | --- |
@@ -35,9 +46,9 @@ sha256sum -c docs/perf-evidence/hybrid-push-diagnostic/SHA256SUMS
 sha256sum -c docs/perf-evidence/small-v-direct/SHA256SUMS
 ```
 
-## 本次可复现的实验
+## V1 Hybrid 与关注规模实验复现
 
-后端基准为 `33e3cfa8a40e9415f24efd28f052964b1be7fd93`。本目录的逐轮 CSV 取自同一后端与本次新增 Go 测试。实验使用 Docker Desktop 29.8.1、MySQL 8.0.46、Redis 7.4.11、RabbitMQ 3.13.7 和 Go 1.22.12，运行于 WSL2 Linux，可见 32 个逻辑核（i9-14900HX）及约 15.5 GiB 内存。专用容器以镜像默认设置启动，未设单独 CPU 或内存配额。相比历史 k6，本次 Go 本地调用减少了客户端和网络层变量，时延和速率按各自口径阅读。测试源码、结果和已选历史材料的完整性可从仓库根目录执行 `sha256sum -c docs/perf-evidence/SHA256SUMS` 核对。
+以下步骤对应 V1 后端基准 `33e3cfa8a40e9415f24efd28f052964b1be7fd93` 与同轮增加的 Go 测试。历史实验使用 Docker Desktop 29.8.1、MySQL 8.0.46、Redis 7.4.11、RabbitMQ 3.13.7 和 Go 1.22.12，运行于 WSL2 Linux，可见 32 个逻辑核（i9-14900HX）及约 15.5 GiB 内存。专用容器采用镜像默认资源设置。这里的时延和速率来自 Go 进程内调用，历史 k6 HTTP 测试有独立的计时边界。
 
 1. 准备回环地址上的独立 MySQL、Redis、RabbitMQ 实例。镜像版本与上文一致。MySQL 预建空的 `gofeed_read_test` 库，账户需能在该实例创建和删除临时 Schema。RabbitMQ 为 Hybrid 测试创建独立 `gofeed-following-test-cost` vhost，仅向实验账户授权。已有 Fanout 集成测试另用 `gofeed-following-test-evidence`。Redis 使用空实例的 DB 15。
 2. 在本机设置 `FEED_READ_TEST_DSN`（含 `parseTime=true`）、`LIKE_COMMAND_TEST_DSN`（同一隔离 DSN）、`C_TEST_REDIS_ADDR` 和 `FOLLOWING_PHASE_B_AMQP_URL`（对应当前测试的 vhost）。真实凭据只从本机环境提供。
