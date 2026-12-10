@@ -1,4 +1,4 @@
-# Following 空 Outbox 诊断复现
+# 🔍 Following 空 Outbox 诊断复现
 
 [返回性能实验证据索引](../README.md)
 
@@ -17,4 +17,4 @@ PYTHONDONTWRITEBYTECODE=1 python3 docs/perf-evidence/hybrid-push-diagnostic/veri
 - [功能日志](measured/history.log)包括对照结果、候选命令数及预期失败的仅按当前模式反例。[构建记录](measured/build.json)保留正式基准、Go 版本、测试二进制与源码哈希。每轮日志在同一目录。
 - [pprof](profiles/)保留六格所有轮次的 CPU 和增量分配摘要，以及 K=500 全部四轮的原始 profile。CPU 与 `alloc_space` 是采样，多轮的请求数也不相同。精确的 Go 分配/请求取 `runtime.MemStats.TotalAlloc` 差值。由 `go tool pprof -top profile.pb.gz` 查看 CPU 原样本。分配差值使用 `go tool pprof -top -sample_index=alloc_space -base before.pb.gz after.pb.gz`。
 - Redis `INFO stats commandstats` 是测试独占实例的窗口差值，入站/出站字节包括采样命令产生的很小固定开销。服务端 `ZREVRANGEBYLEX` 调用数与客户端命令数逐轮核对。
-- 从仓库根目录执行 `sha256sum -c docs/perf-evidence/hybrid-push-diagnostic/SHA256SUMS` 可核对保留的文件。
+- 在[归档工作树](../../experiments/README.md#历史源码与脚本)的仓库根目录执行 `sha256sum -c docs/perf-evidence/hybrid-push-diagnostic/SHA256SUMS` 可核对保留的文件。

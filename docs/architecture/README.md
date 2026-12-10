@@ -1,4 +1,4 @@
-# 系统架构与模块设计
+# 🧩 系统架构与模块设计
 
 [返回文档首页](../README.md)
 
@@ -20,7 +20,7 @@ flowchart LR
     MQ -->|通知消费| API
 ```
 
-## 进程与模块
+## 🧱 进程与模块
 
 | 位置 | 职责 |
 | --- | --- |
@@ -36,7 +36,7 @@ flowchart LR
 
 MySQL 保存账号、视频、关注、互动、私信、通知、视频 Outbox 和点赞幂等记录。Redis 保存缓存、时间线、关注 Inbox、热榜和分片会话。媒体由 API 写入 `.run/uploads/`，Compose 使用 `backend_uploads` 数据卷。API 和 Worker 使用 Kafka。启动前需要设置有效的 Broker 地址。 [API 入口](../../backend/cmd/main.go) · [Worker 入口](../../backend/cmd/worker/main.go) · [升级步骤](../engineering/upgrade.md)
 
-## 主要链路
+## 🔀 主要链路
 
 1. **视频分发。** API 在 MySQL 事务中保存视频、话题关系和视频 Outbox，事件携带发布时确定的 Push/Pull 策略。Worker 投递到 `gofeed.video.events`，两个消费组分别更新全局时间线和关注流索引。所有作品都进入作者时间线，Push 作品还写入活跃粉丝的 Inbox。删除事件更新删除标记并移除时间线成员。 [发布事务](../../backend/internal/video/video_service.go) · [Outbox Relay](../../backend/internal/video/outbox.go) · [Kafka 投影](../../backend/internal/feed/projection.go)
 2. **Feed 读取。** 最新流优先读取 Redis 全局时间线。关注流暖路径归并 Inbox 和需要 Pull 的作者时间线，冷路径读取全部关注作者的时间线。读取用少量候选起步，按需补拉，过滤删除项并核验作者与发布时间，遇到缺失、裁剪或读取失败时可回源 MySQL。两种流都使用 Unix 毫秒与视频 ID 组成翻页游标。 [最新流](../../backend/internal/feed/latest.go) · [关注流](../../backend/internal/feed/following_redis.go) · [实体缓存](../../backend/internal/feed/entity_cache.go)

@@ -1,8 +1,8 @@
-# GoFeed 前端
+# 🎨 GoFeed 前端
 
 Vue 3、TypeScript 和 Pinia 实现的短视频前端，包含视频浏览、作品发布、账号和社交页面。服务关系见[系统架构](../docs/architecture/README.md)。
 
-## 页面
+## 📱 页面
 
 | 路由 | 页面 | 说明 |
 |------|------|------|
@@ -18,7 +18,7 @@ Vue 3、TypeScript 和 Pinia 实现的短视频前端，包含视频浏览、作
 | `/messages` | 私信联系人 | 从粉丝和关注用户中选择聊天对象。 |
 | `/messages/:peerId` | 私信会话 | 查看最近 50 条私信并发送消息。 |
 
-## 前端能力
+## ✨ 前端能力
 
 - Pinia 持有 access token 与 refresh token，并用浏览器的 `localStorage` 恢复会话。
 - API 客户端在收到 `401` 时尝试刷新会话，刷新成功后重试原请求。
@@ -28,7 +28,7 @@ Vue 3、TypeScript 和 Pinia 实现的短视频前端，包含视频浏览、作
 - 点赞操作会先把请求 ID 和目标状态保存在本地并即时更新界面。收到 `202` 后提示异步应用，接收结果未知时再次点击会重试原操作。后续读取会逐步恢复数据库中的状态。 [点赞交互](src/composables/useLikeFollow.ts)
 - 请求默认以 `/api` 开头，Vite 开发代理将请求转发到 `http://127.0.0.1:8080` 并移除该前缀。`VITE_API_BASE` 可覆盖客户端的请求基址。 [Vite 配置](vite.config.ts) · [请求封装](src/api/client.ts)
 
-## 开发启动
+## 🚀 开发启动
 
 使用 Node.js 22。先按[仓库本地开发说明](../README.md#本地开发)启动依赖、API 和 Worker。使用 `start.sh` 时可加 `START_FRONTEND=0`，再在 `frontend/` 下单独启动 Vite。
 
@@ -37,7 +37,7 @@ npm ci
 npm run dev
 ```
 
-## 构建
+## 📦 构建
 
 ```bash
 npm run build

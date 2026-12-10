@@ -1,4 +1,4 @@
-# 小 V Pure Push / Pure Pull 隔离复现
+# ⚖️ 小 V Pure Push / Pure Pull 隔离复现
 
 [返回性能实验证据索引](../README.md)
 
@@ -15,4 +15,4 @@ python3 docs/perf-evidence/small-v-direct/run.py /tmp/gofeed-smallv-new
 - [尝试台账](measured/attempts.csv)、[写入逐轮](measured/write-rounds.csv)、[读取逐轮](measured/read-rounds.csv)记录正式测量。
 - [测量目录](measured/)保存每轮日志、逐视频 Publish/Fanout 时间、[环境](measured/environment.log)与[构建哈希](measured/build.json)。
 - 读取 SQL 计数使用 MySQL `Com_select`，并保留 GORM 实际查询耗时的累计窗口。Redis 通过 `INFO commandstats` 计算命令数和执行微秒增量。测试前后采样各自计数，CSV 保存差值或每请求值。
-- 从仓库根目录执行 `sha256sum -c docs/perf-evidence/small-v-direct/SHA256SUMS`，可核对报告、运行器与保留的测量文件。
+- 在[归档工作树](../../experiments/README.md#历史源码与脚本)的仓库根目录执行 `sha256sum -c docs/perf-evidence/small-v-direct/SHA256SUMS`，可核对报告、运行器与保留的测量文件。

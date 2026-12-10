@@ -1,10 +1,12 @@
-# 性能实验证据索引
+# 📊 性能实验证据索引
 
 [返回文档首页](../README.md) · [实验报告索引](../experiments/README.md)
 
 这里保存 V2 与历史版本的逐轮数据、日志、构建记录和复现脚本。每项数据的被测版本与计时方式以对应报告为准。
 
-## 按问题查证据
+<a name="按问题查证据"></a>
+
+## 🔍 按问题查证据
 
 | V2 实验 | 报告 | 数据或复现入口 |
 | --- | --- | --- |
@@ -13,7 +15,7 @@
 | 点赞消费者调度、SQL 更新和 HTTP 容量 | [调度与 SQL 对照](../experiments/gofeed-v2-like-throughput.md) · [优化版 HTTP 容量](../experiments/gofeed-v2-like-http-capacity.md) | [吞吐实验](like-throughput/) · [容量实验](like-capacity/) |
 | 同一主线的 HTTP 对照 | [同步 MySQL 与 Kafka 受理](../experiments/gofeed-resume-like-http-comparison.md) · [Pure Pull 与 Hybrid 暖路径](../experiments/gofeed-resume-feed-read-comparison.md) | [归档、复现与独立核算](resume-experiments/README.md) |
 
-### V1 与历史基线
+### 🗂️ V1 与历史基线
 
 跨实验的历史结论见 V1 总验收。 [实验总验收与已知边界](../experiments/reports/GoFeed_实验总验收与已知边界.md)
 
@@ -29,16 +31,16 @@
 | 关注流满页漏视频是怎么复现的？ | [实验总验收中的分页边界](../experiments/reports/GoFeed_实验总验收与已知边界.md#c-大关注规模与分页边界) | [严格分页断言原始输出](measured/full-index-coverage.txt) · [回归状态](measured/regression-status.tsv) |
 | Following 满页漏项如何修复，合并核验省了多少开销？ | [Following 候选完整性优化与验收](../experiments/reports/GoFeed_Following候选完整性优化与验收.md) | [逐轮数据](following-coverage/measured/rounds.csv) · [执行计划](following-coverage/measured/explain-analyze.txt) · [回归与并发记录](following-coverage/measured/verification.txt) |
 
-## 怎么读这些文件
+## 📖 怎么读这些文件
 
 - **CSV、TSV** 用于核对逐轮指标。先看报告中的版本、时长、单位和纳入规则，再比较数字。`attempts.csv` 记录执行过的尝试，参与统计的有效轮次以各报告为准。
 - **k6 JSON、日志和构建记录** 用于核对请求统计、故障过程、测试断言和被测版本。`before` 指对应专项改造前的构建。[项目初始基线](../experiments/baseline/GoFeed原项目性能基线报告.md)另有独立报告。
 - **pprof** 用于定位 CPU 时间和内存分配。采样文件与阅读命令见[空 Outbox 诊断复现](hybrid-push-diagnostic/README.md)。
 - **脚本与校验清单** 用于复现和确认完整性。公用脚本位于 [workloads/](workloads/)，专项运行器的用法见[空 Outbox 诊断复现](hybrid-push-diagnostic/README.md)和[小作者对照复现](small-v-direct/README.md)。
 
-## 校验文件完整性
+## 🔐 校验文件完整性
 
-在仓库根目录执行以下命令即可校验文件，无需运行实验。
+在[归档工作树](../experiments/README.md#历史源码与脚本)的仓库根目录执行以下命令即可校验文件。清单含当时的 README 和测试源码。
 
 ```bash
 sha256sum -c docs/perf-evidence/SHA256SUMS
@@ -46,7 +48,7 @@ sha256sum -c docs/perf-evidence/hybrid-push-diagnostic/SHA256SUMS
 sha256sum -c docs/perf-evidence/small-v-direct/SHA256SUMS
 ```
 
-## V1 Hybrid 与关注规模实验复现
+## 🧪 V1 Hybrid 与关注规模实验复现
 
 以下步骤对应 V1 后端基准 `33e3cfa8a40e9415f24efd28f052964b1be7fd93` 与同轮增加的 Go 测试。历史实验使用 Docker Desktop 29.8.1、MySQL 8.0.46、Redis 7.4.11、RabbitMQ 3.13.7 和 Go 1.22.12，运行于 WSL2 Linux，可见 32 个逻辑核（i9-14900HX）及约 15.5 GiB 内存。专用容器采用镜像默认资源设置。这里的时延和速率来自 Go 进程内调用，历史 k6 HTTP 测试有独立的计时边界。
 
@@ -75,7 +77,9 @@ python3 docs/perf-evidence/workloads/extract-rounds.py scale /tmp/gofeed-scale.l
 
 本次的[尝试台账](measured/hybrid-attempts.csv)、[Hybrid 逐轮结果](measured/hybrid-rounds.csv)、[关注规模逐轮结果](measured/following-scale-rounds.csv)与[严格分页断言原始输出](measured/full-index-coverage.txt)保留独立记录。
 
-## 历史材料来源
+<a name="历史材料来源"></a>
+
+## 🗃️ 历史材料来源
 
 | 证据 | 原始位置与版本 | 这里保留的材料 |
 | --- | --- | --- |

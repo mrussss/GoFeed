@@ -1,8 +1,8 @@
-# V1 最新 Feed 的 k6 基线脚本
+# 🧪 V1 最新 Feed 的 k6 基线脚本
 
 2026-11-16 使用 `tools/k6/feed_latest.js` 和 k6 2.4.0 完成了 10～160 VU 六轮测试。复现需要原实验脚本和当时的基线 API（本机 `28080`），请求体固定为 `{"limit":10,"latest_time":0}`。V2 的首屏请求应省略游标，翻页时同时发送 `latest_time` 和 `id_before`。 [V1 基线报告](../../docs/experiments/baseline/GoFeed原项目性能基线报告.md) · [当前 API 契约](../../README.md#api-导览) · [V2 HTTP 对照](../../docs/perf-evidence/resume-experiments/README.md)
 
-## 安装（由使用者执行）
+## 📦 安装（由使用者执行）
 
 按 [Grafana 官方 Ubuntu 安装说明](https://grafana.com/docs/k6/latest/set-up/install-k6/)：
 
@@ -14,7 +14,7 @@ sudo apt-get install k6
 k6 version
 ```
 
-## 原始四档命令示例
+## ⌨️ 原始四档命令示例
 
 从 GoFeed 项目根目录执行。每轮固定 VU，运行 30 秒；最后允许最多 10 秒等待在途迭代结束，不再启动新迭代。
 
@@ -30,7 +30,7 @@ VUS=40 DURATION=30s SUMMARY_PATH="$run_dir/vus-40.json" k6 run tools/k6/feed_lat
 
 四条命令按顺序运行，不并行；每次完整实验使用新的结果目录。不把四轮混成一条曲线或合并分位数。结果目录由已有 `data/` 忽略规则覆盖；实际六轮结果保存于 `data/baseline/k6/20261116T093101Z/`。本节原始四档示例与实际 10/20/40/80/120/160 六档不同，以报告为准。
 
-## 模型、请求及校验
+## 🔍 模型、请求及校验
 
 固定 VU **Closed Model**，明确使用 `constant-vus` executor。每个 VU 完成请求及校验后立即开始下一次迭代，没有 sleep、固定 RPS 或到达率设置。并发用户数固定，实际 RPS 由接口耗时和客户端开销共同决定；不把结果解释成固定请求到达率下的系统表现。[官方说明](https://grafana.com/docs/k6/latest/using-k6/scenarios/executors/constant-vus/)
 
@@ -48,7 +48,7 @@ Content-Type: application/json
 
 请求超时为 10 秒，是避免请求无限等待的保护设置，超时计入错误；不是 P95/P99 达标阈值。脚本没有 thresholds，check 失败用于统计，不会单独使 k6 以阈值失败退出，检查结果时不能只看进程退出码。
 
-## 参数与结果
+## 📈 参数与结果
 
 | 环境变量 | 默认值 | 用途 |
 |---|---|---|
@@ -68,6 +68,6 @@ Content-Type: application/json
 
 JSON 的 `metadata` 记录 VU、duration、请求参数、Closed Model、超时和导出时间；`results` 保存上述核心统计，`k6` 保存完整 handleSummary 数据。未设置未经实测的性能目标或阈值。
 
-## 验证范围及实际执行
+## ✅ 验证范围及实际执行
 
 已通过 Node 语法检查，以及 7 个模拟响应案例和汇总指标的本地逻辑检查（全部使用假 HTTP 对象，没有网络请求）。后续已通过 k6 2.4.0 实际执行六轮，原始数据和 RPS/P95/P99 实测见报告。可用 `python3 tools/k6/run_round.py --vus 10 --out data/baseline/k6/新目录` 运行一轮并采集资源；用 `python3 tools/k6/summarize_rounds.py 结果目录` 离线汇总。

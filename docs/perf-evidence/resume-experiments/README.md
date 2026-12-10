@@ -1,15 +1,17 @@
-# GoFeed 简历对照实验归档
+# 📊 GoFeed 简历对照实验归档
 
 [返回性能实验证据索引](../README.md)
 
 实测基于合入 V2 的提交 `e894c9e99094c0c1dce629b2c47472ea5505ec01`，对照入口由 Go 测试装配。两个实验各自使用隔离的 Compose 项目，同一实验的两组实现共用容器并交替运行。每次执行会新建时间戳目录，退出时停止容器并保留证据和数据卷。
 
-## 正式运行
+<a name="正式运行"></a>
+
+## ▶️ 正式运行
 
 - 点赞 30 轮。 [报告](../../experiments/gofeed-resume-like-http-comparison.md) · [正式证据目录](like/full-20261209T082854Z-181953/)
 - Feed 12 轮。 [报告](../../experiments/gofeed-resume-feed-read-comparison.md) · [正式证据目录](feed/full-20261209T084736Z-186292/)
 
-## 审查与复用
+## 🔍 审查与复用
 
 | 已有材料 | 本轮用法 |
 | --- | --- |
@@ -21,7 +23,7 @@
 
 来源见 [点赞调度与 SQL](../../experiments/gofeed-v2-like-throughput.md)、[点赞 HTTP 容量](../../experiments/gofeed-v2-like-http-capacity.md)、[V2 读写实验](../../experiments/gofeed-v2.md)、[Fanout 集成](../../experiments/gofeed-v2-fanout-integration.md) 和 [Feed 读取验收](../../experiments/reports/GoFeed_Feed读取改造与验收.md)。
 
-## 复现和独立核算
+## 🧮 复现和独立核算
 
 从仓库根目录运行，需要 Go 1.24.5、Python 3 和支持 `!override` 的 Docker Compose。两个实验都绑定回环端口 `13307`（MySQL）和 `16379`（Redis），点赞另用 `29092`（Kafka），请串行执行。环境记录使用 `HEAD` 和本地的 `origin/main` 远端跟踪引用。 [实验 Compose 覆盖配置](../like-throughput/compose.lab.yml)
 

@@ -1,10 +1,12 @@
-# 性能实验与数据
+# 📊 性能实验与数据
 
 [返回文档首页](../README.md) · [证据速查](../perf-evidence/README.md#按问题查证据)
 
 本目录收录封版前的 Kafka 主线实验与早期版本基线。比较结果时，先核对被测提交、数据规模、负载、缓存状态、计时边界和统计方式。
 
-## 历史源码与脚本
+<a name="历史源码与脚本"></a>
+
+## 🗂️ 历史源码与脚本
 
 每份实验报告记录被测版本及其负载。若历史脚本引用已经移出当前源码的测试或旧包路径，可以从整理前的 `30e6277d2fe2b875fc4347a095f913f8898ad7f1` 取得当时的代码和复现入口。按报告中的被测提交构建各对照组。
 
@@ -14,7 +16,9 @@ git worktree add --detach ../GoFeed-experiment 30e6277d2fe2b875fc4347a095f913f88
 
 旧 RabbitMQ 点赞与分发、V1 候选核验、跨 Broker Fanout 对照都可在该工作树中运行。总校验清单包含这些旧测试的源码，请从该工作树的根目录执行校验。Pure Push、Pure Pull、同步与 Kafka 点赞对照的原始结果、复现脚本和校验清单继续留在各专项目录。 [实验入口](../experiments/README.md)
 
-## GoFeed V2
+<a name="gofeed-v2"></a>
+
+## 🧪 GoFeed V2
 
 | 专项 | 报告与证据 |
 | --- | --- |
@@ -24,14 +28,14 @@ git worktree add --detach ../GoFeed-experiment 30e6277d2fe2b875fc4347a095f913f88
 | 同一 V2 主线的点赞 HTTP 对照 | [同步 MySQL 与 Kafka 受理](gofeed-resume-like-http-comparison.md) · [逐轮 HTTP 证据](../perf-evidence/resume-experiments/README.md#正式运行) |
 | 同一 V2 主线的关注流 HTTP 对照 | [Pure Pull 与 Hybrid 暖路径](gofeed-resume-feed-read-comparison.md) · [逐轮 HTTP 证据](../perf-evidence/resume-experiments/README.md#正式运行) |
 
-## 项目初始基线
+## 📏 项目初始基线
 
 - [基线测试准备](baseline/GoFeed基线测试准备.md)汇总当时的服务与依赖、Feed API 源码检查和验证步骤。
 - [基线数据集设计](baseline/GoFeed基线数据集设计.md)汇总 v1/v2 的共同规格和后续细化，并标明实际采用的生成器版本。
 - [基线数据导入与核验](baseline/GoFeed基线数据导入与核验.md)串联真实表结构与时区检查、小档数据导入及提交前后的验证结果。
 - [原项目性能基线](baseline/GoFeed原项目性能基线报告.md)单独保留六轮匿名最新 Feed 的实际负载、逐轮结果与采样限制。
 
-## V1 改造专项对照
+## ⚖️ V1 改造专项对照
 
 | 专项 | 基准组与改造组 | 报告与证据 |
 | --- | --- | --- |

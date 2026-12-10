@@ -13,7 +13,7 @@
   <a href="docs/experiments/README.md">📊 性能实验</a>
 </p>
 
-## 主要功能
+## ✨ 主要功能
 
 - 🎥 **刷视频** · 首页支持沉浸式滚动播放，可切换推荐（最新作品）、关注和点赞榜，另有独立热榜页。后端提供按话题查询接口。
 - 📤 **发作品** · 上传视频和封面，大文件支持分片、校验、失败重试和断点续传。
@@ -28,7 +28,11 @@
 
 [Kafka 配置与数据升级](docs/engineering/upgrade.md) · [性能实验与 HTTP 对照](docs/experiments/README.md)
 
-## 快速启动
+<a name="快速启动"></a>
+
+## 🚀 快速启动
+
+已有 GoFeed 数据卷时，请先完成 Redis 索引升级。 [升级步骤](docs/engineering/upgrade.md)
 
 使用 Docker Compose 从仓库根目录启动整套服务。可在 `.env` 中设置 `MYSQL_ROOT_PASSWORD`、`MYSQL_DATABASE`、`REDIS_PASSWORD`、`JWT_SECRET` 和 `KAFKA_HOST_PORT`。 [环境变量模板](.env.example)
 
@@ -43,13 +47,13 @@ curl -fsS http://localhost:8080/healthz
 | Go API | <http://localhost:8080> |
 | Kafka | 本机 `127.0.0.1:9092`，Compose 网络内 `kafka:19092` |
 
-已有 GoFeed 数据卷时，请先完成 Redis 索引升级。 [升级步骤](docs/engineering/upgrade.md)
-
 [默认 Compose](docker-compose.yml) 启动前端、API、Worker、MySQL、Redis 和 Kafka。上传的媒体文件保存在 `backend_uploads` 卷，由 API 通过 `/static/` 提供访问。
 
 **第一次体验**可以注册两个账号，先用其中一个关注另一个，再用作者账号发布视频。视频经 Worker 分发后，关注者可以在关注流刷到新作品、点赞和评论。
 
-### 本地开发
+<a name="本地开发"></a>
+
+### 🛠️ 本地开发
 
 使用 Go 1.24.5、Node.js 22 和 Docker Compose。在仓库根目录执行开发脚本。
 
@@ -57,7 +61,7 @@ curl -fsS http://localhost:8080/healthz
 bash start.sh
 ```
 
-脚本用 Compose 启动依赖，在本机运行 Go API、Worker 和 Vite。本机 MySQL 通过 `3307` 访问。Compose 读取根目录 `.env`，本机 Go 进程读取 YAML 和已导出的环境变量。改过依赖地址或凭据时，请同步配置本机进程。例如，修改 Kafka 主机端口后可导出 `KAFKA_BROKERS=127.0.0.1:<端口>`，需要重启后保持会话时可导出固定的 `JWT_SECRET`。 [开发脚本](start.sh) · [本机配置](backend/configs/config.compose-local.yaml)
+脚本用 Compose 启动依赖，在本机构建并运行 Go API 和 Worker，同时启动 Vite。本机 MySQL 通过 `3307` 访问。Compose 读取根目录 `.env`，本机 Go 进程读取 YAML 和已导出的环境变量。改过依赖地址或凭据时，请同步配置本机进程。例如，修改 Kafka 主机端口后可导出 `KAFKA_BROKERS=127.0.0.1:<端口>`，需要重启后保持会话时可导出固定的 `JWT_SECRET`。 [开发脚本](start.sh) · [本机配置](backend/configs/config.compose-local.yaml)
 
 也可以先在根目录启动依赖并初始化 Topic，再用三个终端分别从根目录启动应用进程。
 
@@ -78,7 +82,7 @@ cd backend && CONFIG_PATH=configs/config.compose-local.yaml go run ./cmd/worker
 cd frontend && npm ci && npm run dev
 ```
 
-#### 本地 Kafka
+#### 📨 本地 Kafka
 
 Kafka 由默认 Compose 启动，`kafka-topics` 负责创建应用 Topic。可在仓库根目录检查分区配置。
 
@@ -88,7 +92,9 @@ docker compose exec kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafk
 
 本地 Kafka 使用单节点 KRaft 和明文连接，数据保存在 `kafka_data` 卷中。
 
-## 系统架构
+<a name="系统架构"></a>
+
+## 🧩 系统架构
 
 ```mermaid
 flowchart LR
@@ -110,7 +116,9 @@ flowchart LR
 - **Go Worker** 投递 MySQL Outbox 中的视频事件，通过 Kafka 消费组维护 Redis 时间线与 Inbox，并批量应用点赞。
 - **Vue 前端** 通过 `/api` 访问后端。开发时由 Vite 代理，容器部署时由 Nginx 代理。
 
-## API 导览
+<a name="api-导览"></a>
+
+## 🔌 API 导览
 
 以下路径以 Go API 为准。通过前端入口访问时，使用 `/api` 前缀。除 SSE 和健康检查等 GET 入口外，下表列出的应用接口使用 POST。
 
@@ -126,11 +134,14 @@ flowchart LR
 
 接口方法与鉴权以 [Gin 路由](backend/internal/http/router.go) 和 [通知路由](backend/internal/notification/sse.go) 为准。可导入 [Postman 集合](test/postman.json) 进行手工调试。最新流示例会保存并在下一次请求中使用复合游标。
 
-## 目录与文档
+## 📚 目录与文档
 
 | 路径 | 内容 |
 | --- | --- |
-| `backend/` | API 和 Worker 入口、业务模块、基础设施与 Go 测试 |
+| [`backend/cmd/`](backend/cmd/) | API 与 Worker 进程入口 |
+| [`backend/internal/like/`](backend/internal/like/) | 点赞命令受理、分区消费、幂等与批事务 |
+| [`backend/internal/video/`](backend/internal/video/) · [`backend/internal/feed/`](backend/internal/feed/) | 视频发布与事务 Outbox、时间线投影和 Feed 读取 |
+| [`backend/internal/notification/`](backend/internal/notification/) · [`backend/internal/infra/`](backend/internal/infra/) | Kafka 通知、SSE 及 Kafka、Redis 客户端 |
 | [frontend/](frontend/README.md) | Vue 页面、API 客户端、路由、前端开发与构建 |
 | [docs/](docs/README.md) | [系统架构与模块设计](docs/architecture/README.md)、[可靠性与故障处理](docs/engineering/README.md) |
 | `test/` | Postman 集合及关注流分发实验数据 |
@@ -138,6 +149,6 @@ flowchart LR
 
 性能实验涵盖 V2 点赞吞吐和 HTTP 容量、Fanout 批次、关注流读取，以及 V1 基线和专项对照。各项报告注明被测版本与负载。 [实验报告](docs/experiments/README.md) · [逐轮数据与复现](docs/perf-evidence/README.md)
 
-## 开发验证
+## ✅ 开发验证
 
 [CI](.github/workflows/ci.yml) 在 PR 以及推送到 `main`、`master` 时运行。后端执行 `go vet ./...` 和 `go test -race -count=1 ./...`，前端执行 `npm ci` 和 `npm run build`。本地配置默认在 `localhost:6060`（API）和 `localhost:6061`（Worker）提供 pprof。
