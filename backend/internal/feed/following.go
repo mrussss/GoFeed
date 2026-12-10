@@ -9,116 +9,17 @@ import (
 )
 
 func (f *FeedService) ListByFollowing(ctx context.Context, limit int, cursor *TimeCursor, viewerID uint) (ListByFollowingResponse, error) {
-	videos, err := f.followingVideos(ctx, limit+1, cursor, viewerID)
+	videos, err := f.followingRedisFirst(ctx, limit+1, cursor, viewerID)
 	if err != nil {
 		return ListByFollowingResponse{}, err
 	}
 	return f.buildTimePage(ctx, videos, limit, viewerID)
 }
 
-func (f *FeedService) followingVideos(ctx context.Context, count int, cursor *TimeCursor, viewerID uint) ([]*video.Video, error) {
-	if viewerID == 0 {
-		return nil, nil
-	}
-	if f.rediscache == nil {
-		return f.followingFromMySQL(ctx, count, viewerID, cursor)
-	}
-	if f.followingV2 {
-		return f.followingRedisFirst(ctx, count, cursor, viewerID)
-	}
-	authors, err := readFeedMySQL(ctx, func(queryCtx context.Context) ([]uint, error) {
-		return f.socialRepo.ListFollowedAuthorIDs(queryCtx, viewerID)
-	})
-	if err != nil || len(authors) == 0 {
-		return nil, err
-	}
-	keys := make([]string, 0, len(authors)+1)
-	keys = append(keys, f.rediscache.Key("feed:inbox:%d", viewerID))
-	for _, authorID := range authors {
-		// A push author may still have videos written while in pull mode.
-		keys = append(keys, f.rediscache.Key("feed:author_outbox:%d", authorID))
-	}
-
-	var before string
-	if cursor != nil {
-		before, err = FollowingMember(cursor.Time.UnixMilli(), cursor.ID)
-		if err != nil {
-			return nil, err
-		}
-	}
-	cacheCtx, cancel := context.WithTimeout(ctx, 50*time.Millisecond)
-	sources, err := f.rediscache.ZRevRangeByLexBatch(cacheCtx, keys, before, int64(count))
-	cancel()
-	if err != nil {
-		return f.followingFromMySQL(ctx, count, viewerID, cursor)
-	}
-
-	candidates := mergeFollowingCandidates(sources, count)
-	videos, extra, err := f.loadFollowingCandidates(ctx, viewerID, candidates, count, cursor)
-	if err != nil {
-		return nil, err
-	}
-	if len(videos) == count {
-		if extra {
-			return f.followingFromMySQL(ctx, count, viewerID, cursor)
-		}
-		return videos, nil
-	}
-
-	// There can be unindexed rows anywhere below the request cursor. Read the
-	// whole DB prefix so a missing recent row can also precede a Redis row.
-	history, err := f.followingFromMySQL(ctx, count, viewerID, cursor)
-	if err != nil {
-		return nil, err
-	}
-	return mergeTimeOrderedVideos(videos, history, count), nil
-}
-
 func (f *FeedService) followingFromMySQL(ctx context.Context, count int, viewerID uint, cursor *TimeCursor) ([]*video.Video, error) {
 	return readFeedFallbackMySQL(ctx, f.reads, func(queryCtx context.Context) ([]*video.Video, error) {
 		return f.repo.ListByFollowing(queryCtx, count, viewerID, cursor)
 	})
-}
-
-func (f *FeedService) loadFollowingCandidates(ctx context.Context, viewerID uint, candidates []TimeCursor, count int, cursor *TimeCursor) ([]*video.Video, bool, error) {
-	if len(candidates) == 0 {
-		return nil, false, nil
-	}
-	ids := make([]uint, 0, len(candidates))
-	for _, candidate := range candidates {
-		ids = append(ids, candidate.ID)
-	}
-	var boundary *TimeCursor
-	if len(candidates) == count {
-		boundary = &candidates[count-1]
-	}
-	// Read the current follow relation and timestamps before using cached entities.
-	times, err := readFeedMySQL(ctx, func(queryCtx context.Context) (map[uint]int64, error) {
-		return f.repo.followingCandidateTimes(queryCtx, viewerID, ids, cursor, boundary)
-	})
-	if err != nil {
-		return nil, false, err
-	}
-	extra := len(times) > len(candidates)
-	ids = ids[:0]
-	for _, candidate := range candidates {
-		if timestamp, ok := times[candidate.ID]; ok && timestamp == candidate.Time.UnixMilli() {
-			ids = append(ids, candidate.ID)
-		} else {
-			delete(times, candidate.ID)
-		}
-	}
-	videos, err := f.GetVideoByIDs(ctx, ids)
-	if err != nil {
-		return nil, false, err
-	}
-	byID := make(map[uint]*video.Video, len(videos))
-	for _, v := range videos {
-		if timestamp, ok := times[v.ID]; ok && timestamp == v.CreateTime.UnixMilli() {
-			byID[v.ID] = v
-		}
-	}
-	return buildOrderedResult(ids, byID), extra, nil
 }
 
 func mergeFollowingCandidates(sources [][]string, count int) []TimeCursor {

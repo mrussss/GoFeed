@@ -14,7 +14,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	rediscache "feedsystem_video_go/internal/middleware/redis"
+	rediscache "feedsystem_video_go/internal/infra/redis"
 
 	"github.com/alicebob/miniredis/v2"
 	"github.com/gin-gonic/gin"
@@ -173,8 +173,7 @@ func completeUpload(t *testing.T, h *ChunkUploadHandler, uploadID string) map[st
 	return parseJSON(t, rec)
 }
 
-// readMergedFile extracts the file path from the response URL and reads it.
-// URL format: http://localhost/static/videos/<accountID>/<date>/<name>.mp4
+// readMergedFile 从响应的静态资源 URL 解析磁盘路径并读取合并文件。
 func readMergedFile(t *testing.T, resp map[string]interface{}) []byte {
 	t.Helper()
 	urlStr := resp["url"].(string)
@@ -213,7 +212,7 @@ func TestFullChunkUploadFlow(t *testing.T) {
 		t.Fatal("complete response missing url or play_url")
 	}
 
-	// verify merged file content matches original chunks
+	// 核对合并文件内容。
 	merged := readMergedFile(t, resp)
 	var expected bytes.Buffer
 	for _, ch := range chunks {
@@ -223,7 +222,7 @@ func TestFullChunkUploadFlow(t *testing.T) {
 		t.Fatalf("merged file content mismatch: got %d bytes, want %d bytes", len(merged), expected.Len())
 	}
 
-	// verify temp dir cleaned up
+	// 核对分片临时目录已经清理。
 	tmpDir := filepath.Join(".run", "uploads", "tmp", uploadID)
 	if _, err := os.Stat(tmpDir); !os.IsNotExist(err) {
 		t.Fatalf("temp dir should be removed: %s", tmpDir)
@@ -240,12 +239,12 @@ func TestBreakpointResume(t *testing.T) {
 
 	uploadID := initUpload(t, h, "resume.mp4", int64(totalChunks*chunkSize), int64(chunkSize), totalChunks, fileHash)
 
-	// upload first 2 chunks
+	// 先上传两个分片。
 	for i := 0; i < 2; i++ {
 		uploadChunk(t, h, uploadID, i, chunkHashes[i], chunks[i])
 	}
 
-	// re-init with same file_hash → should resume existing session
+	// 使用同一个 file_hash 初始化，确认复用原上传会话。
 	c, rec := newJSONContext(t, "/video/chunk/init", InitChunkUploadRequest{
 		Filename:    "resume.mp4",
 		FileSize:    int64(totalChunks * chunkSize),
@@ -269,7 +268,7 @@ func TestBreakpointResume(t *testing.T) {
 		t.Fatalf("expected 2 uploaded chunks on resume, got %d", len(chunkList))
 	}
 
-	// upload remaining chunks and complete
+	// 上传剩余分片并合并。
 	for i := 2; i < totalChunks; i++ {
 		uploadChunk(t, h, uploadID, i, chunkHashes[i], chunks[i])
 	}
@@ -295,7 +294,7 @@ func TestIdempotentChunkUpload(t *testing.T) {
 
 	uploadID := initUpload(t, h, "idempotent.mp4", int64(totalChunks*chunkSize), int64(chunkSize), totalChunks, fileHash)
 
-	// upload chunk 0 twice — both should succeed
+	// 重复上传同一分片，两次均应成功。
 	uploadChunk(t, h, uploadID, 0, chunkHashes[0], chunks[0])
 	uploadChunk(t, h, uploadID, 0, chunkHashes[0], chunks[0])
 
@@ -318,7 +317,7 @@ func TestHashMismatch(t *testing.T) {
 
 	uploadID := initUpload(t, h, "hashfail.mp4", int64(chunkSize), int64(chunkSize), totalChunks, fileHash)
 
-	// upload with wrong hash
+	// 提交与文件内容不符的摘要。
 	c, rec := newMultipartContext(t, "/video/chunk/upload", map[string]string{
 		"upload_id":   uploadID,
 		"chunk_index": "0",
@@ -340,7 +339,7 @@ func TestHashMismatch(t *testing.T) {
 		t.Fatalf("actual hash: got %v, want %s", resp["actual"], actualHash)
 	}
 
-	// retry with correct hash should succeed
+	// 改用正确摘要重试，上传应成功。
 	uploadChunk(t, h, uploadID, 0, actualHash, chunks[0])
 }
 
@@ -354,7 +353,7 @@ func TestIncompleteMerge(t *testing.T) {
 
 	uploadID := initUpload(t, h, "incomplete.mp4", int64(totalChunks*chunkSize), int64(chunkSize), totalChunks, fileHash)
 
-	// upload only 3 out of 5
+	// 先上传五个分片中的三个。
 	for i := 0; i < 3; i++ {
 		uploadChunk(t, h, uploadID, i, chunkHashes[i], chunks[i])
 	}
@@ -378,7 +377,7 @@ func TestIncompleteMerge(t *testing.T) {
 		t.Fatalf("expected total=5, got %v", resp["total"])
 	}
 
-	// upload remaining and retry
+	// 上传余下分片后重试合并。
 	for i := 3; i < totalChunks; i++ {
 		uploadChunk(t, h, uploadID, i, chunkHashes[i], chunks[i])
 	}

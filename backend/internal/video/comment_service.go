@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"feedsystem_video_go/internal/apierror"
-	rediscache "feedsystem_video_go/internal/middleware/redis"
+	rediscache "feedsystem_video_go/internal/infra/redis"
 	"log"
 	"regexp"
 	"strings"
@@ -52,7 +52,7 @@ func (s *CommentService) Publish(ctx context.Context, comment *Comment) error {
 		return err
 	}
 
-	// The comment and its cumulative popularity are committed. Only derived work follows.
+	// 评论和 MySQL 热度已经提交，后续缓存与通知更新属于派生操作。
 	if err := UpdatePopularityCache(ctx, s.cache, comment.VideoID, 1); err != nil {
 		log.Printf("comment hot window update failed: video=%d: %v", comment.VideoID, err)
 	}

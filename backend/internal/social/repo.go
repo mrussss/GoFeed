@@ -121,8 +121,8 @@ type FollowerLink struct {
 
 func (r *SocialRepository) ListFollowerLinks(ctx context.Context, authorID, afterID uint, limit int) ([]FollowerLink, error) {
 	var links []FollowerLink
-	// InnoDB appends the primary key to idx_social_vlogger. Use that
-	// ordered range directly to avoid an index merge and filesort.
+	// InnoDB 在 idx_social_vlogger 后附主键。直接按该索引做范围扫描，
+	// 可避免索引合并和额外排序。
 	err := r.db.WithContext(ctx).Raw(`
 		SELECT id, follower_id FROM socials FORCE INDEX (idx_social_vlogger)
 		WHERE vlogger_id = ? AND id > ? ORDER BY id LIMIT ?

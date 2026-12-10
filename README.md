@@ -26,7 +26,7 @@
 - **Redis First 关注流读取** · 暖路径归并 Inbox 和需要 Pull 的作者时间线。首次打开、翻到活跃区间之前或暖路径不足一页时读取全部关注作者的时间线。每路先取 3 条，再按复合游标用最大堆归并。索引缺失、裁剪或 Redis 异常时可回源 MySQL。
 - **Kafka First 点赞** · Kafka 确认后返回 `202 Accepted`。四个消费组成员独立处理各自分区，按账号与 `request_id` 去重，并在同一 MySQL 事务批量更新点赞关系和计数。
 
-[V2 迁移说明](docs/engineering/gofeed-v2.md) · [性能实验与 HTTP 对照](docs/experiments/README.md)
+[Kafka 配置与数据升级](docs/engineering/upgrade.md) · [性能实验与 HTTP 对照](docs/experiments/README.md)
 
 ## 快速启动
 
@@ -42,6 +42,8 @@ curl -fsS http://localhost:8080/healthz
 | 视频站点 | <http://localhost:5173> |
 | Go API | <http://localhost:8080> |
 | Kafka | 本机 `127.0.0.1:9092`，Compose 网络内 `kafka:19092` |
+
+已有 GoFeed 数据卷时，请先完成 Redis 索引升级。 [升级步骤](docs/engineering/upgrade.md)
 
 [默认 Compose](docker-compose.yml) 启动前端、API、Worker、MySQL、Redis 和 Kafka。上传的媒体文件保存在 `backend_uploads` 卷，由 API 通过 `/static/` 提供访问。
 
@@ -122,7 +124,7 @@ flowchart LR
 | `/comment/*`、`/social/*` | 发布和删除评论、`@username` 提及、关注与取关、粉丝和关注列表 |
 | `/message/*`、`/notification/*` | 私信、通知列表、未读统计和标记已读。`GET /notification/stream` 提供 SSE 通知。 |
 
-接口方法与鉴权以 [Gin 路由](backend/internal/http/router.go) 和 [通知路由](backend/internal/worker/ssehub.go) 为准。可导入 [Postman 集合](test/postman.json) 进行手工调试。集合里的旧 Feed 示例需要按上表调整游标字段。
+接口方法与鉴权以 [Gin 路由](backend/internal/http/router.go) 和 [通知路由](backend/internal/notification/sse.go) 为准。可导入 [Postman 集合](test/postman.json) 进行手工调试。最新流示例会保存并在下一次请求中使用复合游标。
 
 ## 目录与文档
 

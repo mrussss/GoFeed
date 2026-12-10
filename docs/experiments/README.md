@@ -2,7 +2,17 @@
 
 [返回文档首页](../README.md) · [证据速查](../perf-evidence/README.md#按问题查证据)
 
-本目录包含当前 V2 主线的实验与早期版本的基线。比较结果时，先核对被测提交、数据规模、负载、缓存状态、计时边界和统计方式。
+本目录收录封版前的 Kafka 主线实验与早期版本基线。比较结果时，先核对被测提交、数据规模、负载、缓存状态、计时边界和统计方式。
+
+## 历史源码与脚本
+
+每份实验报告记录被测版本及其负载。若历史脚本引用已经移出当前源码的测试或旧包路径，可以从整理前的 `30e6277d2fe2b875fc4347a095f913f8898ad7f1` 取得当时的代码和复现入口。按报告中的被测提交构建各对照组。
+
+```bash
+git worktree add --detach ../GoFeed-experiment 30e6277d2fe2b875fc4347a095f913f8898ad7f1
+```
+
+旧 RabbitMQ 点赞与分发、V1 候选核验、跨 Broker Fanout 对照都可在该工作树中运行。总校验清单包含这些旧测试的源码，请从该工作树的根目录执行校验。Pure Push、Pure Pull、同步与 Kafka 点赞对照的原始结果、复现脚本和校验清单继续留在各专项目录。 [实验入口](../experiments/README.md)
 
 ## GoFeed V2
 
@@ -30,6 +40,6 @@
 | Feed 读取治理 | Latest 和 Following 有专项改造前后对照。连接池、回源预算和 Redis 故障恢复分别有独立实验。 | [读取改造与验收](reports/GoFeed_Feed读取改造与验收.md) · [连接池和预算实验](reports/GoFeed_模块4_MySQL连接池与Feed预算专项实验.md) · [历史轮次说明](../perf-evidence/README.md#历史材料来源) |
 | Following 候选完整性 | 复现满页漏项，对照 A、原 B、单语句 B，并核验范围扫描和并发快照。 | [优化与验收](reports/GoFeed_Following候选完整性优化与验收.md) · [逐轮数据](../perf-evidence/following-coverage/measured/rounds.csv) |
 
-V1 的跨专题结论、正确性边界和测量限制见实验总验收。V2 默认运行行为见可靠性文档。部分完整历史归档与工具存放在原实验机。 [V1 实验总验收](reports/GoFeed_实验总验收与已知边界.md) · [V2 可靠性与故障处理](../engineering/README.md) · [实验证据索引](../perf-evidence/README.md)
+V1 的跨专题结论、正确性边界和测量限制见实验总验收。当前运行行为见可靠性文档。部分完整历史归档与工具存放在原实验机。 [V1 实验总验收](reports/GoFeed_实验总验收与已知边界.md) · [现行可靠性与故障处理](../engineering/README.md) · [实验证据索引](../perf-evidence/README.md)
 
 空 Outbox 诊断与小作者直接对照各自固定一个 V1 基准，运行器要求实验仓库的本地 `main` 指向对应提交。可在隔离副本复现，或直接查阅归档数据和校验清单。 [空 Outbox 复现说明](../perf-evidence/hybrid-push-diagnostic/README.md) · [小作者对照复现说明](../perf-evidence/small-v-direct/README.md)

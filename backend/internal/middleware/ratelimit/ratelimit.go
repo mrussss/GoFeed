@@ -1,8 +1,8 @@
 package ratelimit
 
 import (
+	rediscache "feedsystem_video_go/internal/infra/redis"
 	jwt "feedsystem_video_go/internal/middleware/jwt"
-	rediscache "feedsystem_video_go/internal/middleware/redis"
 	"fmt"
 	"net/http"
 	"strconv"

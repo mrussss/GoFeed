@@ -6,6 +6,7 @@ import (
 	"compress/gzip"
 	"context"
 	"encoding/json"
+	"feedsystem_video_go/internal/like"
 	"fmt"
 	"io"
 	"net/http"
@@ -24,8 +25,8 @@ import (
 	"feedsystem_video_go/internal/auth"
 	"feedsystem_video_go/internal/config"
 	"feedsystem_video_go/internal/feedindex"
+	rediscache "feedsystem_video_go/internal/infra/redis"
 	"feedsystem_video_go/internal/middleware/jwt"
-	rediscache "feedsystem_video_go/internal/middleware/redis"
 	"feedsystem_video_go/internal/social"
 	"feedsystem_video_go/internal/video"
 
@@ -198,7 +199,7 @@ func TestFeedReadComparison(t *testing.T) {
 			id := baseVideo + uint(i*resumeFeedVideos+j+1)
 			order := j*resumeFeedAuthors + i
 			at := anchor.Add(-time.Duration(order) * time.Millisecond)
-			// Two same-millisecond pairs exercise the (create_time, id) tie-break.
+			// 同毫秒的两组视频用于检查复合游标按 ID 打破平局。
 			if (i == 19 || i == 20) && j == 0 {
 				at = anchor.Add(-19 * time.Millisecond)
 			}
@@ -237,8 +238,8 @@ func TestFeedReadComparison(t *testing.T) {
 	probe := &resumeFeedRedisProbe{}
 	raw.AddHook(probe)
 
-	service := NewFeedService(NewFeedRepository(db), video.NewLikeRepository(db), social.NewSocialRepository(db), cache)
-	service.EnableFollowingV2()
+	service := NewFeedService(NewFeedRepository(db), like.NewLikeRepository(db), social.NewSocialRepository(db), cache)
+
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 	router.Use(jwt.JWTAuth(nil, cache))
@@ -291,8 +292,7 @@ func TestFeedReadComparison(t *testing.T) {
 			for _, variant := range variants {
 				since := anchor.Add(-time.Hour).UnixMilli()
 				if variant == "pure" {
-					// Every request cursor is older than this, so the hybrid
-					// branch is skipped and all followed-author timelines are read.
+					// 所有请求游标都早于该活跃期，读取会查询全部关注作者的时间线。
 					since = anchor.Add(2 * time.Hour).UnixMilli()
 				}
 				for _, viewer := range viewers {
@@ -717,8 +717,8 @@ func writeResumeFeedRaw(t *testing.T, variant string, vus, round int, results []
 	}
 }
 
-// Check detectable index damage and stale entity references outside the load
-// window. A silently removed live member is a separate negative control.
+// 在负载窗口外检查可检测的索引故障与过期实体引用。
+// 静默移除有效成员作为独立的反例。
 func runResumeFeedEdges(t *testing.T, db *gorm.DB, raw *goredis.Client, cache *rediscache.Client, client *http.Client, root, token string, viewer, author uint, anchor time.Time, first resumeFeedPage, byID map[uint]time.Time, counter *resumeFeedCounter) {
 	t.Helper()
 	ctx := context.Background()
@@ -786,8 +786,7 @@ func runResumeFeedEdges(t *testing.T, db *gorm.DB, raw *goredis.Client, cache *r
 		t.Fatal(err)
 	}
 
-	// Simulate a trimmed inbox that retained just its top member. The
-	// production metadata encodes the greatest member removed by trimming.
+	// 模拟只剩最新候选的 Inbox。截断元数据记录裁剪时移除的最大成员。
 	top, err := raw.ZRevRange(ctx, inbox, 0, 1).Result()
 	if err != nil {
 		t.Fatal(err)
@@ -855,4 +854,15 @@ func writeResumeFeedOracle(t *testing.T, pages []resumeFeedPage, authors, viewer
 	if err := os.WriteFile(filepath.Join(dir, "oracle-pages.json"), payload, 0o644); err != nil {
 		t.Fatal(err)
 	}
+}
+func followingEvidenceOracle(db *gorm.DB, viewer uint) ([]uint, error) {
+	var ids []uint
+	err := db.Raw(`SELECT v.id FROM videos AS v
+		WHERE EXISTS (
+			SELECT 1 FROM socials AS s WHERE s.follower_id = ? AND s.vlogger_id = v.author_id
+		) ORDER BY v.create_time DESC, v.id DESC`, viewer).Scan(&ids).Error
+	if err != nil {
+		return nil, fmt.Errorf("Following SQL oracle: %w", err)
+	}
+	return ids, nil
 }

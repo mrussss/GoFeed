@@ -1,7 +1,7 @@
 #
-# Multi-stage build for Vue (Vite) frontend, served by Nginx.
+# 用 Vite 构建 Vue 前端，并由 Nginx 提供静态资源。
 #
-# Build:
+# 构建命令
 #   docker build -f frontend/Dockerfile -t feedsystem-frontend .
 #
 

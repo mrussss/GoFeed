@@ -1,5 +1,7 @@
 # GoFeed V2 运行与迁移
 
+> 历史迁移记录，适用于重构前的部署。当前升级步骤见 [Kafka 配置与数据升级](upgrade.md)。
+
 开发基线为 `origin/main` 的 `d2d62f4ba78f4a799a0f4de2a26016bb6b26a8a7`。旧版实验和实现材料保留在原目录。[性能对照与复现命令](../experiments/gofeed-v2.md)
 
 ## 运行

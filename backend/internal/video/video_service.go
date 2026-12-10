@@ -12,7 +12,7 @@ import (
 	"feedsystem_video_go/internal/apierror"
 	"feedsystem_video_go/internal/config"
 	"feedsystem_video_go/internal/feedindex"
-	rediscache "feedsystem_video_go/internal/middleware/redis"
+	rediscache "feedsystem_video_go/internal/infra/redis"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -34,11 +34,12 @@ func NewVideoService(repo *VideoRepository, cache *rediscache.Client, followingF
 	return &VideoService{repo: repo, cache: cache, cacheTTL: 60 * time.Second, followingFeed: thresholds}
 }
 
-// SetFeedVideoEviction wires the router's process-local Feed cache before serving.
+// SetFeedVideoEviction 在路由初始化时接入同进程的 Feed 实体缓存失效回调。
 func (vs *VideoService) SetFeedVideoEviction(evict func(uint)) {
 	vs.evictFeedVideo = evict
 }
 
+// Publish 在同一个 MySQL 事务中确定分发策略并写入视频、话题关系和待投递事件。
 func (vs *VideoService) Publish(ctx context.Context, video *Video) error {
 	if video == nil {
 		return errors.New("video is nil")
@@ -57,8 +58,8 @@ func (vs *VideoService) Publish(ctx context.Context, video *Video) error {
 		return errors.New("cover url is required")
 	}
 
-	// READ COMMITTED gives COUNT a fresh committed snapshot after acquiring
-	// the author lock. Follow/Unfollow can continue independently.
+	// READ COMMITTED 让粉丝计数在取得作者锁后读取最新已提交快照。
+	// 关注和取关可以独立提交。
 	requestedTime := video.CreateTime
 	err := vs.repo.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		mode, err := vs.resolveDistributionMode(ctx, tx, video.AuthorID)
@@ -66,14 +67,12 @@ func (vs *VideoService) Publish(ctx context.Context, video *Video) error {
 			return err
 		}
 		video.DistributionMode = &mode
-		// Assign server time after mode resolution to exclude prior lock wait.
-		// This narrows the timing window without establishing a global commit
-		// order between Publish and Follow/Unfollow.
+		// 在确定分发策略后取服务端时间，避免等待作者锁的时间提前进入游标。
+		// 发布与关注、取关之间仍可能并发提交。
 		if video.CreateTime.IsZero() {
 			video.CreateTime = time.Now()
 		}
-		// Preserve an explicit service caller's time at DATETIME(3) and
-		// timeline event precision.
+		// 显式传入的发布时间按 DATETIME(3) 和事件的毫秒精度保存。
 		video.CreateTime = video.CreateTime.Truncate(time.Millisecond)
 		if err := tx.Create(video).Error; err != nil {
 			return err
@@ -86,7 +85,7 @@ func (vs *VideoService) Publish(ctx context.Context, video *Video) error {
 		authorID := video.AuthorID
 		msg := OutboxMsg{
 			VideoID:          video.ID,
-			EventType:        "video_published",
+			EventType:        EventPublished,
 			Status:           "pending",
 			CreateTime:       video.CreateTime,
 			EventID:          &eventID,
@@ -129,7 +128,7 @@ func (vs *VideoService) Delete(ctx context.Context, id uint, authorID uint) erro
 		publishedAt = video.CreateTime
 		if publishedAt.IsZero() {
 			var event OutboxMsg
-			err := tx.Select("create_time").Where("video_id = ? AND event_type = ?", id, "video_published").Order("id").Take(&event).Error
+			err := tx.Select("create_time").Where("video_id = ? AND event_type = ?", id, EventPublished).Order("id").Take(&event).Error
 			if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 				return err
 			}
@@ -143,7 +142,7 @@ func (vs *VideoService) Delete(ctx context.Context, id uint, authorID uint) erro
 			return err
 		}
 		return tx.Create(&OutboxMsg{VideoID: id, AuthorID: &authorID, EventID: &eventID,
-			EventType: "video_deleted", Status: "pending", CreateTime: publishedAt}).Error
+			EventType: EventDeleted, Status: "pending", CreateTime: publishedAt}).Error
 	})
 	if err != nil {
 		return err

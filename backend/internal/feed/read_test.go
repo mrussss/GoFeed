@@ -4,12 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"feedsystem_video_go/internal/like"
 	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"reflect"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -17,7 +19,7 @@ import (
 	"time"
 
 	"feedsystem_video_go/internal/feedindex"
-	rediscache "feedsystem_video_go/internal/middleware/redis"
+	rediscache "feedsystem_video_go/internal/infra/redis"
 	"feedsystem_video_go/internal/social"
 	"feedsystem_video_go/internal/video"
 
@@ -127,7 +129,7 @@ func readTestMySQL(t *testing.T) *gorm.DB {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = sqlDB.Close() })
-	if err := db.AutoMigrate(&video.Video{}, &social.Social{}, &video.Like{}, &video.AuthorFeedState{}); err != nil {
+	if err := db.AutoMigrate(&video.Video{}, &social.Social{}, &like.Like{}, &video.AuthorFeedState{}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -149,7 +151,7 @@ func TestReadPaginationMySQL(t *testing.T) {
 	rollback := errors.New("rollback test fixture")
 	err := db.Transaction(func(tx *gorm.DB) error {
 		cache, raw := readTestRedis(t)
-		service := NewFeedService(NewFeedRepository(tx), video.NewLikeRepository(tx), social.NewSocialRepository(tx), cache)
+		service := NewFeedService(NewFeedRepository(tx), like.NewLikeRepository(tx), social.NewSocialRepository(tx), cache)
 		at := time.UnixMilli(1_794_012_300_123).UTC()
 		author, viewer := uint(1), uint(2)
 		all := []uint{109, 99, 19, 12, 10, 9}
@@ -217,14 +219,16 @@ func TestReadPaginationMySQL(t *testing.T) {
 		if _, err := service.GetVideoByIDs(ctx, all); err != nil {
 			t.Fatal(err)
 		}
+		if err := cache.MarkFeedSetsReady(ctx); err != nil {
+			t.Fatal(err)
+		}
 		warmOnly := NewFeedService(nil, nil, nil, cache)
 		warmOnly.localcache = service.localcache
 		warm, err := warmOnly.ListLatest(ctx, 2, &TimeCursor{Time: at, ID: all[1]}, 0)
 		if err != nil || !warm.HasMore || !reflect.DeepEqual(feedIDs(warm.VideoList), all[2:4]) {
 			t.Fatalf("warm latest page = %+v, %v", warm, err)
 		}
-		// A delayed event may be the only indexed row after rollout. Cold
-		// stitching must insert missing newer rows above it in the page.
+		// 若索引仅收到一个延迟事件，回源后仍应把更晚的视频排在它前面。
 		newer := video.Video{ID: 110, AuthorID: author, CreateTime: at.Add(time.Millisecond)}
 		if err := tx.Create(&newer).Error; err != nil {
 			t.Fatal(err)
@@ -310,139 +314,6 @@ func feedIDs(items []FeedVideoItem) []uint {
 	return ids
 }
 
-func TestFollowingCoverageAcrossPagesMySQL(t *testing.T) {
-	db := readTestMySQL(t)
-	ctx := context.Background()
-	const viewer, author = 80101, 80102
-	const cachedTitle = "cached entity"
-	stamp := time.UnixMilli(1_794_012_300_123).UTC()
-	for _, tt := range []struct {
-		name    string
-		missing uint
-	}{
-		{name: "complete"},
-		{name: "missing middle of second page", missing: 80115},
-		{name: "missing second page lookahead", missing: 80113},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			tx := db.Begin()
-			if tx.Error != nil {
-				t.Fatal(tx.Error)
-			}
-			defer tx.Rollback()
-			cache, raw := readTestRedis(t)
-			if err := tx.Create(&social.Social{FollowerID: viewer, VloggerID: author}).Error; err != nil {
-				t.Fatal(err)
-			}
-			var rows []video.Video
-			for id := uint(80111); id <= 80118; id++ {
-				rows = append(rows, video.Video{ID: id, AuthorID: author, CreateTime: stamp})
-			}
-			rows = append(rows, video.Video{ID: 80109, AuthorID: author, CreateTime: stamp.Add(time.Millisecond)})
-			if err := tx.Create(&rows).Error; err != nil {
-				t.Fatal(err)
-			}
-			for _, v := range rows {
-				if v.ID != tt.missing {
-					if err := raw.ZAdd(ctx, cache.Key("feed:author_outbox:%d", author), timelineZ(t, v.CreateTime, v.ID)).Err(); err != nil {
-						t.Fatal(err)
-					}
-				}
-				v.Title = cachedTitle
-				payload, err := json.Marshal(v)
-				if err != nil {
-					t.Fatal(err)
-				}
-				if err := cache.SetBytes(ctx, cache.Key("video:entity:%d", v.ID), payload, time.Minute); err != nil {
-					t.Fatal(err)
-				}
-			}
-			service := NewFeedService(NewFeedRepository(tx), video.NewLikeRepository(tx), social.NewSocialRepository(tx), cache)
-			first, firstPage := assertFollowingPage(t, service, viewer, nil, []uint{80109, 80118, 80117}, stamp, true)
-			if firstPage.VideoList[0].Title != cachedTitle {
-				t.Fatal("first page did not use the covered Redis candidates")
-			}
-			second, secondPage := assertFollowingPage(t, service, viewer, first, []uint{80116, 80115, 80114}, stamp, true)
-			assertFollowingPage(t, service, viewer, second, []uint{80113, 80112, 80111}, stamp, false)
-
-			wantTitle := cachedTitle
-			if tt.missing != 0 {
-				wantTitle = ""
-			}
-			if got := secondPage.VideoList[0].Title; got != wantTitle {
-				t.Fatalf("second page first title = %q, want %q", got, wantTitle)
-			}
-		})
-	}
-}
-
-func assertFollowingPage(t *testing.T, service *FeedService, viewer uint, cursor *TimeCursor, want []uint, stamp time.Time, hasMore bool) (*TimeCursor, ListByFollowingResponse) {
-	t.Helper()
-	page, err := service.ListByFollowing(context.Background(), len(want), cursor, viewer)
-	if err != nil {
-		t.Fatal(err)
-	}
-	ids := feedIDs(page.VideoList)
-	if !reflect.DeepEqual(ids, want) || page.HasMore != hasMore || page.NextTime != stamp.UnixMilli() || page.NextIDBefore != want[len(want)-1] {
-		t.Fatalf("page: ids=%v has_more=%t next=(%d,%d), want ids=%v has_more=%t next=(%d,%d)",
-			ids, page.HasMore, page.NextTime, page.NextIDBefore, want, hasMore, stamp.UnixMilli(), want[len(want)-1])
-	}
-	return &TimeCursor{Time: time.UnixMilli(page.NextTime).UTC(), ID: page.NextIDBefore}, page
-}
-
-func TestFollowingCandidateWindowSnapshotMySQL(t *testing.T) {
-	db, writer := readTestMySQL(t), readTestMySQL(t)
-	cache, raw := readTestRedis(t)
-	ctx := context.Background()
-	const viewer, author = 90101, 90102
-	stamp := time.UnixMilli(1_794_012_300_123).UTC()
-	if err := writer.Create(&social.Social{FollowerID: viewer, VloggerID: author}).Error; err != nil {
-		t.Fatal(err)
-	}
-	defer writer.Where("follower_id = ?", viewer).Delete(&social.Social{})
-	rows := []video.Video{
-		{ID: 90111, AuthorID: author, CreateTime: stamp},
-		{ID: 90112, AuthorID: author, CreateTime: stamp},
-		{ID: 90113, AuthorID: author, CreateTime: stamp},
-	}
-	if err := writer.Create(&rows).Error; err != nil {
-		t.Fatal(err)
-	}
-	defer writer.Where("author_id = ?", author).Delete(&video.Video{})
-	if err := raw.ZAdd(ctx, cache.Key("feed:inbox:%d", viewer),
-		timelineZ(t, stamp, 90113), timelineZ(t, stamp, 90112), timelineZ(t, stamp, 90111)).Err(); err != nil {
-		t.Fatal(err)
-	}
-	service := NewFeedService(NewFeedRepository(db), video.NewLikeRepository(db), social.NewSocialRepository(db), cache)
-	if _, err := service.GetVideoByIDs(ctx, []uint{90113, 90112, 90111}); err != nil {
-		t.Fatal(err)
-	}
-	changed := false
-	if err := db.Callback().Query().After("gorm:query").Register("test:following_concurrent_commit", func(tx *gorm.DB) {
-		if changed || !strings.Contains(tx.Statement.SQL.String(), "id >= ") {
-			return
-		}
-		changed = true
-		// Commit after the candidate window read and before entity hydration.
-		if err := writer.Transaction(func(w *gorm.DB) error {
-			if err := w.Delete(&video.Video{}, 90112).Error; err != nil {
-				return err
-			}
-			return w.Create(&video.Video{ID: 90114, AuthorID: author, CreateTime: stamp}).Error
-		}); err != nil {
-			tx.AddError(err)
-		}
-	}); err != nil {
-		t.Fatal(err)
-	}
-
-	assertFollowingPage(t, service, viewer, nil, []uint{90113, 90112}, stamp, true)
-	if !changed {
-		t.Fatal("concurrent commit did not run after the candidate window query")
-	}
-	assertFollowingPage(t, service, viewer, nil, []uint{90114, 90113}, stamp, true)
-}
-
 func TestFollowingHybridMySQL(t *testing.T) {
 	db := readTestMySQL(t)
 	ctx := context.Background()
@@ -450,7 +321,7 @@ func TestFollowingHybridMySQL(t *testing.T) {
 	err := db.Transaction(func(tx *gorm.DB) error {
 		cache, raw := readTestRedis(t)
 		socialRepo := social.NewSocialRepository(tx)
-		service := NewFeedService(NewFeedRepository(tx), video.NewLikeRepository(tx), socialRepo, cache)
+		service := NewFeedService(NewFeedRepository(tx), like.NewLikeRepository(tx), socialRepo, cache)
 		const viewer, authorPush, authorPull, other = 1, 2, 3, 4
 		stamp := time.UnixMilli(1_794_012_300_123).UTC()
 		push, pull := video.DistributionPush, video.DistributionPull
@@ -469,8 +340,7 @@ func TestFollowingHybridMySQL(t *testing.T) {
 		if err := tx.Create(&videos).Error; err != nil {
 			t.Fatal(err)
 		}
-		// A cached title lets the test distinguish the indexed candidate from
-		// the same video returned by the history query during a merge.
+		// 用独立缓存标题区分 Redis 候选和 SQL 回源中的同一视频。
 		indexed := videos[2]
 		indexed.Title = "indexed entity cache"
 		payload, err := json.Marshal(indexed)
@@ -484,12 +354,12 @@ func TestFollowingHybridMySQL(t *testing.T) {
 		if err := tx.Create(&links).Error; err != nil {
 			t.Fatal(err)
 		}
-		if err := tx.Create(&video.Like{VideoID: 105, AccountID: viewer, Status: 1}).Error; err != nil {
+		if err := tx.Create(&like.Like{VideoID: 105, AccountID: viewer, Status: 1}).Error; err != nil {
 			t.Fatal(err)
 		}
-		inbox := cache.Key("feed:inbox:%d", viewer)
-		pushOutbox := cache.Key("feed:author_outbox:%d", authorPush)
-		pullOutbox := cache.Key("feed:author_outbox:%d", authorPull)
+		inbox := cache.Key(feedindex.InboxKey, viewer)
+		pushOutbox := cache.Key(feedindex.AuthorTimelineKey, authorPush)
+		pullOutbox := cache.Key(feedindex.AuthorTimelineKey, authorPull)
 		add := func(key string, at time.Time, ids ...uint) {
 			t.Helper()
 			for _, id := range ids {
@@ -502,10 +372,32 @@ func TestFollowingHybridMySQL(t *testing.T) {
 				}
 			}
 		}
+		markReady := func(key string) {
+			t.Helper()
+			if err := raw.ZAdd(ctx, key, goredis.Z{Member: feedindex.Ready}).Err(); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := cache.MarkFeedSetsReady(ctx); err != nil {
+			t.Fatal(err)
+		}
+		for _, key := range []string{inbox, pushOutbox, pullOutbox, cache.Key(feedindex.AuthorTimelineKey, other)} {
+			markReady(key)
+		}
 		add(inbox, stamp, 110)
 		add(pushOutbox, stamp, 110, 100)
-		add(pullOutbox, stamp, 105, 98)
-		// The current push author contributes a historical Outbox video.
+		add(pushOutbox, stamp.Add(-time.Millisecond), 97)
+		add(pullOutbox, stamp, 105, 99, 98)
+		for _, author := range []uint{authorPush, authorPull} {
+			if err := cache.SetMembers(ctx, feedindex.PullRequiredKey, author); err != nil {
+				t.Fatal(err)
+			}
+		}
+		activeAt := strconv.FormatInt(stamp.Add(-time.Second).UnixMilli(), 10)
+		if err := cache.SetBytes(ctx, cache.Key(feedindex.ActiveKey, viewer), []byte(activeAt), time.Hour); err != nil {
+			t.Fatal(err)
+		}
+		// 推送作者历史上按拉取发布的视频仍由作者时间线提供。
 		hot, err := service.ListByFollowing(ctx, 3, nil, viewer)
 		if err != nil || !hot.HasMore || !reflect.DeepEqual(feedIDs(hot.VideoList), []uint{110, 105, 100}) || !hot.VideoList[1].IsLiked {
 			t.Fatalf("hot page = %+v, %v", hot, err)
@@ -513,7 +405,7 @@ func TestFollowingHybridMySQL(t *testing.T) {
 		if _, ok := service.localcache.Get(cache.Key("video:entity:%d", 100)); !ok {
 			t.Fatal("push author's historical outbox candidate was not hydrated")
 		}
-		if err := tx.Model(&video.Like{}).Where("account_id = ? AND video_id = ?", viewer, 105).Update("status", 0).Error; err != nil {
+		if err := tx.Model(&like.Like{}).Where("account_id = ? AND video_id = ?", viewer, 105).Update("status", 0).Error; err != nil {
 			t.Fatal(err)
 		}
 
@@ -534,6 +426,12 @@ func TestFollowingHybridMySQL(t *testing.T) {
 		if err := socialRepo.Unfollow(ctx, &links[2]); err != nil {
 			t.Fatal(err)
 		}
+		if err := cache.Del(ctx, cache.Key(feedindex.FollowingKey, viewer)); err != nil {
+			t.Fatal(err)
+		}
+		if err := cache.SetMembers(ctx, feedindex.DeletedVideosKey, 199); err != nil {
+			t.Fatal(err)
+		}
 		if err := raw.ZAdd(ctx, inbox, goredis.Z{Score: 0, Member: "malformed"}).Err(); err != nil {
 			t.Fatal(err)
 		}
@@ -545,9 +443,6 @@ func TestFollowingHybridMySQL(t *testing.T) {
 			if err != nil || !reflect.DeepEqual(feedIDs(page.VideoList), want) || page.HasMore != (i < 2) {
 				t.Fatalf("page %d = %+v, %v, want %v", i+1, page, err, want)
 			}
-			if i == 1 && page.VideoList[0].Title != "indexed entity cache" {
-				t.Fatal("history fill replaced the indexed candidate")
-			}
 			if page.VideoList[1].IsLiked {
 				t.Fatal("Following returned stale like state")
 			}
@@ -557,7 +452,7 @@ func TestFollowingHybridMySQL(t *testing.T) {
 		if err != nil || empty.HasMore || len(empty.VideoList) != 0 {
 			t.Fatalf("viewer without follows = %+v, %v", empty, err)
 		}
-		// A failed Redis command in any source switches to the complete MySQL query.
+		// 候选来源读取失败时回源 MySQL。
 		if err := raw.Set(ctx, pushOutbox, "wrongtype", 0).Err(); err != nil {
 			t.Fatal(err)
 		}
@@ -869,7 +764,7 @@ func TestVideoLookupLeaderCancellationMySQL(t *testing.T) {
 	second := start(waiter)
 	wait(waiter.entered)
 
-	// Confirm the driver has sent the blocking SQL before canceling its owner.
+	// 确认驱动已发出将阻塞的 SQL，再取消其请求。
 	ticker := time.NewTicker(10 * time.Millisecond)
 	defer ticker.Stop()
 	for {
@@ -919,8 +814,8 @@ func TestVideoDeleteFeedCachesMySQL(t *testing.T) {
 				defer raw.Close()
 				cache := rediscache.NewClient(raw, "read-delete-test:")
 				repo := NewFeedRepository(tx)
-				feeds := NewFeedService(repo, video.NewLikeRepository(tx), nil, cache)
-				other := NewFeedService(repo, video.NewLikeRepository(tx), nil, cache)
+				feeds := NewFeedService(repo, like.NewLikeRepository(tx), nil, cache)
+				other := NewFeedService(repo, like.NewLikeRepository(tx), nil, cache)
 				videos := video.NewVideoService(video.NewVideoRepository(tx), cache)
 				videos.SetFeedVideoEviction(feeds.EvictVideo)
 				now := time.Now().UTC().Truncate(time.Millisecond)
@@ -979,7 +874,7 @@ func TestVideoDeleteFeedCachesMySQL(t *testing.T) {
 						t.Fatalf("failed eviction keys=%d; timeline=%v", gotKeys, gotTimeline)
 					}
 					checkLatest(feeds, 11, 12)
-					// Advance only the test Redis clock. L1 retains its real five-second TTL.
+					// 只推进测试 Redis 的时钟，进程内缓存仍使用真实的五秒 TTL。
 					server.FastForward(time.Minute)
 					if raw.Exists(ctx, entity, detail).Val() != 0 {
 						t.Fatal("stale Redis keys exceeded their TTL")
@@ -1046,7 +941,7 @@ func TestFeedBackpressureMySQL(t *testing.T) {
 	})
 	const viewer = 2
 	link := social.Social{FollowerID: viewer, VloggerID: fixture[0].AuthorID}
-	like := video.Like{VideoID: fixture[0].ID, AccountID: viewer, Status: 1}
+	liked := like.Like{VideoID: fixture[0].ID, AccountID: viewer, Status: 1}
 	if err := db.Create(&link).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -1055,11 +950,11 @@ func TestFeedBackpressureMySQL(t *testing.T) {
 			t.Error(err)
 		}
 	})
-	if err := db.Create(&like).Error; err != nil {
+	if err := db.Create(&liked).Error; err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		if err := db.Delete(&like).Error; err != nil {
+		if err := db.Delete(&liked).Error; err != nil {
 			t.Error(err)
 		}
 	})
@@ -1068,10 +963,17 @@ func TestFeedBackpressureMySQL(t *testing.T) {
 	raw := goredis.NewClient(&goredis.Options{Addr: server.Addr(), MaxRetries: -1, ContextTimeoutEnabled: true})
 	t.Cleanup(func() { _ = raw.Close() })
 	cache := rediscache.NewClient(raw, "test-read-budget:")
-	service := NewFeedService(NewFeedRepository(db), video.NewLikeRepository(db), social.NewSocialRepository(db), cache)
+	service := NewFeedService(NewFeedRepository(db), like.NewLikeRepository(db), social.NewSocialRepository(db), cache)
 	timeline := cache.Key(feedindex.GlobalTimelineKey)
+	if err := cache.MarkFeedSetsReady(ctx); err != nil {
+		t.Fatal(err)
+	}
+	authorTimeline := cache.Key(feedindex.AuthorTimelineKey, fixture[0].AuthorID)
+	if err := raw.ZAdd(ctx, authorTimeline, goredis.Z{Member: feedindex.Ready}).Err(); err != nil {
+		t.Fatal(err)
+	}
 	for _, row := range fixture {
-		for _, key := range []string{timeline, cache.Key("feed:author_outbox:%d", row.AuthorID)} {
+		for _, key := range []string{timeline, authorTimeline} {
 			if err := raw.ZAdd(ctx, key, timelineZ(t, row.CreateTime, row.ID)).Err(); err != nil {
 				t.Fatal(err)
 			}
@@ -1099,6 +1001,9 @@ func TestFeedBackpressureMySQL(t *testing.T) {
 		}
 	}
 	checkLatest(request(ctx, "/latest"))
+	if res := request(ctx, "/following"); res.Code != http.StatusOK {
+		t.Fatalf("Following warm-up got %d %s", res.Code, res.Body)
+	}
 	t.Run("warm_following_with_full_budget", func(t *testing.T) {
 		for range feedReadConcurrency {
 			service.reads.active <- struct{}{}
@@ -1176,7 +1081,7 @@ func TestFeedBackpressureMySQL(t *testing.T) {
 		waitForQuery()
 	}
 
-	// A valid L1 hit does not require a SQL slot, even during a Redis outage.
+	// 即使 Redis 不可用，命中有效 L1 时仍无需申请 SQL 额度。
 	rows, err := service.GetVideoByIDs(ctx, []uint{fixture[0].ID})
 	if err != nil || len(rows) != 1 {
 		t.Fatalf("L1 hit under pressure: %v, %v", rows, err)
@@ -1278,7 +1183,7 @@ func TestPopularityCacheWriter(t *testing.T) {
 	if err := video.UpdatePopularityCache(ctx, cache, 10, 2); err != nil {
 		t.Fatal(err)
 	}
-	keys, err := raw.Keys(ctx, cache.Key("hot:video:1m:v2:*")).Result()
+	keys, err := raw.Keys(ctx, cache.Key(feedindex.PopularityBucketKey, "*")).Result()
 	if err != nil || len(keys) != 1 {
 		t.Fatalf("minute buckets = %v, %v", keys, err)
 	}

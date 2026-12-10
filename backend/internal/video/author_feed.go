@@ -25,7 +25,8 @@ type AuthorFeedState struct {
 	DistributionMode DistributionMode `gorm:"type:enum('push','pull');not null;check:chk_author_feed_mode,distribution_mode IN ('push','pull')"`
 }
 
-// An empty current mode represents an author without a persisted state.
+// 没有已持久化策略的作者使用初始阈值。已有策略使用上下两个阈值，
+// 让粉丝数在中间区间内波动时沿用原策略。
 func distributionMode(current DistributionMode, followers int64, cfg config.FollowingFeedConfig) DistributionMode {
 	switch current {
 	case DistributionPush:
@@ -45,8 +46,8 @@ func distributionMode(current DistributionMode, followers int64, cfg config.Foll
 }
 
 func (vs *VideoService) resolveDistributionMode(ctx context.Context, tx *gorm.DB, authorID uint) (DistributionMode, error) {
-	// Serialize publishes on the existing account row, including the first
-	// publish when there is no author_feed_states row to lock yet.
+	// 在账号行加锁串行化同一作者的视频发布。
+	// 首次发布时策略行还不存在，账号行也能提供稳定的锁。
 	var author account.Account
 	if err := tx.Select("id").Clauses(clause.Locking{Strength: "UPDATE"}).
 		Where("id = ?", authorID).Take(&author).Error; err != nil {

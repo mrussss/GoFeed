@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"feedsystem_video_go/internal/feedindex"
-	rediscache "feedsystem_video_go/internal/middleware/redis"
+	rediscache "feedsystem_video_go/internal/infra/redis"
 )
 
 // 更新视频流行度缓存

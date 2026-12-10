@@ -14,30 +14,26 @@ START_BACKEND="${START_BACKEND:-1}"
 START_WORKER="${START_WORKER:-1}"
 START_FRONTEND="${START_FRONTEND:-1}"
 
-# docker compose (for Kafka, Redis and MySQL):
-# - START_KAFKA=1|0 (default 1)
-# - COMPOSE_FILE=path (default ./docker-compose.yml)
-# - STOP_DOCKER=1|0 (default 0; when 1, stop started compose services on exit)
+# 用 Compose 启动 Kafka、Redis 和 MySQL。
+# START_KAFKA 控制是否启动 Compose 依赖，默认开启。
+# COMPOSE_FILE 默认为仓库根目录的 docker-compose.yml。
+# STOP_DOCKER=1 时退出脚本会关闭 Compose 服务。
 COMPOSE_FILE="${COMPOSE_FILE:-$ROOT_DIR/docker-compose.yml}"
 STOP_DOCKER="${STOP_DOCKER:-0}"
 
-# frontend:
-# - FRONTEND_INSTALL=auto|1|0 (default auto, only when node_modules missing)
-# - FRONTEND_SCRIPT=dev|preview|build (default dev)
+# 前端
+# 默认缺少 node_modules 时安装依赖，可用 FRONTEND_INSTALL 覆盖。
+# FRONTEND_SCRIPT 默认为 dev，可改为 preview 或 build。
 FRONTEND_INSTALL="${FRONTEND_INSTALL:-auto}"
 FRONTEND_SCRIPT="${FRONTEND_SCRIPT:-dev}"
 
-# backend:
-# - CONFIG_PATH can override the backend config. When this script also starts
-#   compose dependencies, default to the compose-local config that uses host
-#   port 3307 for MySQL.
+# 启动 Compose 依赖时默认使用本机连接配置，MySQL 映射到 3307。可用 CONFIG_PATH 覆盖。
 if [ -z "${CONFIG_PATH:-}" ] && [ "$START_KAFKA" = "1" ]; then
   CONFIG_PATH="configs/config.compose-local.yaml"
 fi
 export CONFIG_PATH
 
-# redis:
-# - If you already run Redis elsewhere, this will detect it (when redis-cli exists) and skip.
+# 不启动 Compose 时，有 redis-cli 就先检查已有 Redis 是否可连接。
 REDIS_HOST="${REDIS_HOST:-127.0.0.1}"
 REDIS_PORT="${REDIS_PORT:-6379}"
 REDIS_CONF="${REDIS_CONF:-}"
@@ -73,8 +69,7 @@ cleanup() {
     echo "[start.sh] Stopping backend (pid=$BACKEND_PID)"
     kill "$BACKEND_PID" >/dev/null 2>&1 || true
   fi
-  # On Windows Git Bash, child processes sometimes don't receive signals reliably.
-  # Fall back to taskkill when available.
+  # Windows Git Bash 下信号可能无法传到子进程，必要时用 taskkill 清理进程树。
   if command -v taskkill >/dev/null 2>&1; then
     if [ -n "${FRONTEND_PID:-}" ]; then
       taskkill //PID "$FRONTEND_PID" //T //F >/dev/null 2>&1 || true
@@ -98,6 +93,8 @@ if [ "$START_BACKEND" = "1" ] || [ "$START_WORKER" = "1" ]; then
   require_dir backend "$BACKEND_DIR"
   mkdir -p "$RUN_DIR"
   require_cmd go
+  RUN_DIR="$(cd "$RUN_DIR" && pwd)"
+  GO_EXE="$(go env GOEXE)"
 fi
 
 if [ "$START_FRONTEND" = "1" ]; then
@@ -151,16 +148,21 @@ start_redis() {
 }
 
 start_backend_bg() {
+  local binary="$RUN_DIR/gofeed-api$GO_EXE"
+  (cd "$BACKEND_DIR" && go build -o "$binary" ./cmd)
   echo "[start.sh] Starting backend (background)"
-  (cd "$BACKEND_DIR" && go run ./cmd) &
+  # 直接启动 Go 可执行文件，退出时可以向真正的 API 进程发送信号。
+  (cd "$BACKEND_DIR" && exec "$binary") &
   BACKEND_PID=$!
   echo "$BACKEND_PID" >"$RUN_DIR/backend.pid"
   echo "[start.sh] Backend PID: $BACKEND_PID"
 }
 
 start_worker_bg() {
+  local binary="$RUN_DIR/gofeed-worker$GO_EXE"
+  (cd "$BACKEND_DIR" && go build -o "$binary" ./cmd/worker)
   echo "[start.sh] Starting worker (background)"
-  (cd "$BACKEND_DIR" && go run ./cmd/worker) &
+  (cd "$BACKEND_DIR" && exec "$binary") &
   WORKER_PID=$!
   echo "$WORKER_PID" >"$RUN_DIR/worker.pid"
   echo "[start.sh] Worker PID: $WORKER_PID"

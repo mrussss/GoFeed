@@ -36,8 +36,8 @@ export function useLikeFollow(needLogin: () => void) {
   })
   const followBusy = reactive<Record<string, boolean>>({})
 
-  // Call when a view receives a feed/detail response. A delayed read must not
-  // replace an unresolved intent or the accepted optimistic display in this session.
+  // 页面收到 Feed 或详情时同步点赞状态。延迟返回的读取不能覆盖待确认的操作，
+  // 也不能立刻覆盖本会话刚受理的乐观状态。
   function protectLike(item: LikeItem, fromRead = false) {
     const accountId = auth.claims?.account_id
     if (!accountId) return item
@@ -52,9 +52,8 @@ export function useLikeFollow(needLogin: () => void) {
         }
       } catch { /* new writes fail visibly if local persistence is unavailable */ }
     }
-    // Accepted is not applied: briefly protect optimism, then let a fresh read
-    // restore authoritative state even if another command/device changed it.
-    // Unresolved requests do not expire and keep their original request_id.
+    // 命令受理后短暂保留乐观状态，之后由新查询同步服务端结果。
+    // 受理结果仍未知的命令保留原 request_id，直至重试得到明确结果。
     if (fromRead && display?.acceptedAt !== undefined &&
         (item.is_liked === display.liked || Date.now() - display.acceptedAt >= 60_000)) {
       delete displays[key]
@@ -88,8 +87,7 @@ export function useLikeFollow(needLogin: () => void) {
         }, beforeLiked: item.is_liked, beforeCount: item.likes_count, uncertain: true }
         saved = { pending }
       }
-      // Persist BEFORE showing/sending. A crash leaves the same immutable request
-      // for the next click to retry, rather than permitting an opposite intent.
+      // 先持久化请求，再更新页面和发送。页面意外关闭后，下次点击仍可重试原操作。
       localStorage.setItem(key, JSON.stringify(saved))
       displays[key] = { liked: pending.intent.desired_liked,
         count: Math.max(0, pending.beforeCount + (pending.intent.desired_liked ? 1 : -1)) }
@@ -103,14 +101,12 @@ export function useLikeFollow(needLogin: () => void) {
       const definite = e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408
       if (saved && pending) {
         if (definite && !wasUncertain) {
-          // Keep a rollback overlay while synchronous view watchers run; deleting
-          // it first could rehydrate the still-persisted optimistic operation.
+          // 同步监听器运行期间保留回滚状态，避免从持久化数据恢复已经拒绝的乐观操作。
           displays[key] = { liked: pending.beforeLiked, count: pending.beforeCount, acceptedAt: Date.now() }
           try { localStorage.removeItem(key) } catch { /* keep unresolved on disk */ }
           if (auth.claims?.account_id === accountId) protectLike(item)
         }
-        // Network failure, 5xx, or rejection after an earlier
-        // unknown attempt: preserve pending. Next click retries this request only.
+        // 网络错误、5xx 或先前结果未知时保留待处理请求，下次点击继续重试同一请求。
       }
       if (auth.claims?.account_id === accountId) {
         toast.error(!sent || (definite && !wasUncertain) ? (e instanceof Error ? e.message : String(e)) : '接收结果未知，再次点击将重试原操作')

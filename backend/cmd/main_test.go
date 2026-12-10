@@ -58,7 +58,7 @@ func TestMySQLPoolSettings(t *testing.T) {
 				t.Fatalf("maximum open connections = %d, want %d", got, tc.maxOpen)
 			}
 
-			// Hold nine separate connections, then confirm how many the pool keeps.
+			// 同时借出九个连接，归还后检查连接池保留的数量。
 			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 			defer cancel()
 			var held [9]*sql.Conn

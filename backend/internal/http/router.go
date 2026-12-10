@@ -5,15 +5,15 @@ import (
 	"feedsystem_video_go/internal/account"
 	"feedsystem_video_go/internal/config"
 	"feedsystem_video_go/internal/feed"
+	"feedsystem_video_go/internal/infra/kafka"
+	rediscache "feedsystem_video_go/internal/infra/redis"
+	"feedsystem_video_go/internal/like"
 	"feedsystem_video_go/internal/message"
 	"feedsystem_video_go/internal/middleware/jwt"
-	"feedsystem_video_go/internal/middleware/kafka"
-	"feedsystem_video_go/internal/middleware/rabbitmq"
 	"feedsystem_video_go/internal/middleware/ratelimit"
-	rediscache "feedsystem_video_go/internal/middleware/redis"
+	"feedsystem_video_go/internal/notification"
 	"feedsystem_video_go/internal/social"
 	"feedsystem_video_go/internal/video"
-	"feedsystem_video_go/internal/worker"
 	"log"
 	"time"
 
@@ -21,15 +21,7 @@ import (
 	"gorm.io/gorm"
 )
 
-func SetRouter(db *gorm.DB, cache *rediscache.Client, rmq *rabbitmq.RabbitMQ, followingFeed ...config.FollowingFeedConfig) *gin.Engine {
-	return setRouter(context.Background(), db, cache, rmq, nil, nil, followingFeed...)
-}
-
-func SetKafkaRouter(ctx context.Context, db *gorm.DB, cache *rediscache.Client, producer *kafka.Producer, brokers []string, followingFeed config.FollowingFeedConfig) *gin.Engine {
-	return setRouter(ctx, db, cache, nil, producer, brokers, followingFeed)
-}
-
-func setRouter(ctx context.Context, db *gorm.DB, cache *rediscache.Client, rmq *rabbitmq.RabbitMQ, producer *kafka.Producer, brokers []string, followingFeed ...config.FollowingFeedConfig) *gin.Engine {
+func NewRouter(db *gorm.DB, cache *rediscache.Client, producer *kafka.Producer, hub *notification.SSEHub, followingFeed config.FollowingFeedConfig) *gin.Engine {
 	r := gin.Default()
 	if err := r.SetTrustedProxies(nil); err != nil {
 		log.Printf("SetTrustedProxies failed: %v", err)
@@ -38,7 +30,7 @@ func setRouter(ctx context.Context, db *gorm.DB, cache *rediscache.Client, rmq *
 		c.JSON(200, gin.H{"status": "ok"})
 	})
 	r.Static("/static", "./.run/uploads")
-	// rate_limit
+	// 限流
 	loginLimiter := ratelimit.Limit(cache, "account_login", 10, time.Minute, ratelimit.KeyByIP)
 	registerLimiter := ratelimit.Limit(cache, "account_register", 5, time.Hour, ratelimit.KeyByIP)
 
@@ -46,7 +38,7 @@ func setRouter(ctx context.Context, db *gorm.DB, cache *rediscache.Client, rmq *
 	commentLimiter := ratelimit.Limit(cache, "comment_write", 10, time.Minute, ratelimit.KeyByAccount)
 	socialLimiter := ratelimit.Limit(cache, "social_write", 20, time.Minute, ratelimit.KeyByAccount)
 
-	// account
+	// 账号
 	accountRepository := account.NewAccountRepository(db)
 	accountService := account.NewAccountService(accountRepository, cache)
 	accountHandler := account.NewAccountHandler(accountService)
@@ -67,9 +59,9 @@ func setRouter(ctx context.Context, db *gorm.DB, cache *rediscache.Client, rmq *
 		protectedAccountGroup.POST("/uploadAvatar", accountHandler.UploadAvatar)
 		protectedAccountGroup.POST("/updateProfile", accountHandler.UpdateProfile)
 	}
-	// video
+	// 视频
 	videoRepository := video.NewVideoRepository(db)
-	videoService := video.NewVideoService(videoRepository, cache, followingFeed...)
+	videoService := video.NewVideoService(videoRepository, cache, followingFeed)
 	videoHandler := video.NewVideoHandler(videoService, accountService)
 	chunkHandler := video.NewChunkUploadHandler(cache)
 	videoGroup := r.Group("/video")
@@ -89,21 +81,17 @@ func setRouter(ctx context.Context, db *gorm.DB, cache *rediscache.Client, rmq *
 		protectedVideoGroup.POST("/chunk/status", chunkHandler.ChunkStatus)
 		protectedVideoGroup.POST("/chunk/complete", chunkHandler.CompleteChunkUpload)
 	}
-	// like
-	likeRepository := video.NewLikeRepository(db)
-	likeService := video.NewLikeService(likeRepository, videoRepository)
-	likeHandler := video.NewLikeHandler(likeService)
-	likeWriteAuth := jwt.JWTAuth(accountRepository, cache)
-	if producer != nil {
-		likeWriteAuth = jwt.JWTAuth(nil, cache)
-		likeHandler.UseKafka(func(ctx context.Context, cmd video.LikeCommand) error {
-			err := producer.Publish(ctx, kafka.LikeCommands, cmd.VideoID, cmd)
-			if err != nil {
-				log.Printf("like Kafka publish: request=%q: %v", cmd.RequestID, err)
-			}
-			return err
-		})
-	}
+	// 点赞
+	likeRepository := like.NewLikeRepository(db)
+	likeService := like.NewLikeService(likeRepository, func(ctx context.Context, cmd like.LikeCommand) error {
+		err := producer.Publish(ctx, kafka.LikeCommands, cmd.VideoID, cmd)
+		if err != nil {
+			log.Printf("like Kafka publish: request=%q: %v", cmd.RequestID, err)
+		}
+		return err
+	})
+	likeHandler := like.NewLikeHandler(likeService)
+	likeWriteAuth := jwt.JWTAuth(nil, cache)
 	likeGroup := r.Group("/like")
 	protectedLikeGroup := likeGroup.Group("")
 	protectedLikeGroup.Use(jwt.JWTAuth(accountRepository, cache))
@@ -113,20 +101,10 @@ func setRouter(ctx context.Context, db *gorm.DB, cache *rediscache.Client, rmq *
 		protectedLikeGroup.POST("/isLiked", likeHandler.IsLiked)
 		protectedLikeGroup.POST("/listMyLikedVideos", likeHandler.ListMyLikedVideos)
 	}
-	// comment
+	// 评论
 	commentRepository := video.NewCommentRepository(db)
-	var commentPublisher video.CommentPublisher
-	if producer != nil {
-		commentPublisher = worker.NotificationPublisher{Producer: producer}
-	} else if rmq != nil {
-		mq, err := rabbitmq.NewCommentMQ(rmq)
-		if err != nil {
-			log.Printf("CommentMQ init failed: %v", err)
-		} else {
-			commentPublisher = mq
-		}
-	}
-	commentService := video.NewCommentService(commentRepository, videoRepository, cache, commentPublisher)
+	publisher := notification.Publisher{Producer: producer}
+	commentService := video.NewCommentService(commentRepository, videoRepository, cache, publisher)
 	commentHandler := video.NewCommentHandler(commentService, accountService)
 	commentGroup := r.Group("/comment")
 	{
@@ -138,23 +116,10 @@ func setRouter(ctx context.Context, db *gorm.DB, cache *rediscache.Client, rmq *
 		protectedCommentGroup.POST("/publish", commentLimiter, commentHandler.PublishComment)
 		protectedCommentGroup.POST("/delete", commentLimiter, commentHandler.DeleteComment)
 	}
-	// social
-	var followPublisher social.FollowPublisher
-	if producer != nil {
-		followPublisher = worker.NotificationPublisher{Producer: producer}
-	} else if rmq != nil {
-		mq, err := rabbitmq.NewSocialMQ(rmq)
-		if err != nil {
-			log.Printf("SocialMQ init failed: %v", err)
-		} else {
-			followPublisher = mq
-		}
-	}
+	// 关注关系
 	socialRepository := social.NewSocialRepository(db)
-	socialService := social.NewSocialService(socialRepository, accountRepository, followPublisher)
-	if producer != nil {
-		socialService.SetFollowingCache(cache)
-	}
+	socialService := social.NewSocialService(socialRepository, accountRepository, publisher)
+	socialService.SetFollowingCache(cache)
 	socialHandler := social.NewSocialHandler(socialService)
 	socialGroup := r.Group("/social")
 	protectedSocialGroup := socialGroup.Group("")
@@ -193,12 +158,9 @@ func setRouter(ctx context.Context, db *gorm.DB, cache *rediscache.Client, rmq *
 			FollowerCount: followerCount, VloggerCount: vloggerCount,
 		})
 	})
-	// feed
 	feedRepository := feed.NewFeedRepository(db)
 	feedService := feed.NewFeedService(feedRepository, likeRepository, socialRepository, cache)
-	if producer != nil {
-		feedService.EnableFollowingV2()
-	}
+
 	videoService.SetFeedVideoEviction(feedService.EvictVideo)
 	feedHandler := feed.NewFeedHandler(feedService)
 	feedGroup := r.Group("/feed")
@@ -214,10 +176,9 @@ func setRouter(ctx context.Context, db *gorm.DB, cache *rediscache.Client, rmq *
 	{
 		protectedFeedGroup.POST("/listByFollowing", feedHandler.ListByFollowing)
 	}
-	// message
+	// 私信
 	messageRepo := message.NewRepository(db)
-	messageService := message.NewService(messageRepo)
-	messageHandler := message.NewHandler(messageService)
+	messageHandler := message.NewHandler(messageRepo)
 	messageGroup := r.Group("/message")
 	protectedMessageGroup := messageGroup.Group("")
 	protectedMessageGroup.Use(jwt.JWTAuth(accountRepository, cache))
@@ -225,42 +186,9 @@ func setRouter(ctx context.Context, db *gorm.DB, cache *rediscache.Client, rmq *
 		protectedMessageGroup.POST("/send", messageHandler.Send)
 		protectedMessageGroup.POST("/list", messageHandler.List)
 	}
-	// SSE notification
-	sseHub := worker.NewSSEHub(db)
 	notifGroup := r.Group("/notification")
-	notifGroup.Use(sseHub.SSERequireAuth())
-	sseHub.RegisterRoutes(r, notifGroup)
-
-	if producer != nil && len(brokers) > 0 {
-		go worker.RunKafkaNotifications(ctx, brokers, db, sseHub)
-	}
-	go func() {
-		if rmq != nil {
-			hub := sseHub
-			ctx := context.Background()
-			// 每个 notification worker 独立 Channel + 自动重连
-			for _, q := range []string{rabbitmq.CommentNotificationQueue, rabbitmq.SocialNotificationQueue} {
-				go func(queue string) {
-					for {
-						ch, err := rmq.NewChannel()
-						if err != nil {
-							log.Printf("notification-%s: 创建 Channel 失败: %v, 5秒后重试", queue, err)
-							time.Sleep(5 * time.Second)
-							continue
-						}
-						w := worker.NewNotificationWorker(ch, db, queue, hub)
-						if err := w.Run(ctx); err != nil {
-							log.Printf("notification-%s: %v, 5秒后重连...", queue, err)
-						}
-						ch.Close()
-						time.Sleep(5 * time.Second)
-					}
-				}(q)
-			}
-		} else if producer == nil {
-			log.Printf("Notification SSE disabled (MQ not available)")
-		}
-	}()
+	notifGroup.Use(hub.SSERequireAuth())
+	hub.RegisterRoutes(notifGroup)
 
 	return r
 }

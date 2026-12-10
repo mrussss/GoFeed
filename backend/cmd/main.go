@@ -2,19 +2,24 @@ package main
 
 import (
 	"context"
+	"errors"
 	"feedsystem_video_go/internal/config"
 	"feedsystem_video_go/internal/db"
 	apphttp "feedsystem_video_go/internal/http"
-	"feedsystem_video_go/internal/middleware/kafka"
-	rabbitmq "feedsystem_video_go/internal/middleware/rabbitmq"
-	rediscache "feedsystem_video_go/internal/middleware/redis"
+	"feedsystem_video_go/internal/infra/kafka"
+	rediscache "feedsystem_video_go/internal/infra/redis"
+	"feedsystem_video_go/internal/notification"
 	"feedsystem_video_go/internal/observability"
+	"fmt"
 	"log"
+	"net"
+	"net/http"
 	"os"
+	"os/signal"
 	"strconv"
+	"syscall"
 	"time"
 
-	"github.com/gin-gonic/gin"
 	"github.com/joho/godotenv"
 	"gorm.io/gorm"
 )
@@ -34,6 +39,12 @@ func newAPIDB(cfg config.DatabaseConfig) (*gorm.DB, error) {
 }
 
 func main() {
+	if err := run(); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func run() error {
 	// 加载 .env（本地开发）
 	if err := godotenv.Load(); err != nil {
 		log.Println(".env not found; continuing")
@@ -47,7 +58,7 @@ func main() {
 	log.Printf("Loading config from %s", configPath)
 	cfg, usedDefault, err := config.LoadLocalDev(configPath)
 	if err != nil {
-		log.Fatalf("Failed to load config: %v", err)
+		return fmt.Errorf("load config: %w", err)
 	}
 	if usedDefault {
 		log.Printf("Config File %s not found, using default local config", configPath)
@@ -55,19 +66,24 @@ func main() {
 		log.Printf("Config loaded from file: %s", configPath)
 	}
 
+	producer, err := kafka.NewProducer(cfg.KafkaBrokers)
+	if err != nil {
+		return err
+	}
+	defer producer.Close()
+
 	// 连接数据库
-	//log.Printf("Database config: %v", cfg.Database)
 	sqlDB, err := newAPIDB(cfg.Database)
 	if err != nil {
-		log.Fatalf("Failed to connect database: %v", err)
-	}
-	if err := db.AutoMigrate(sqlDB); err != nil {
-		log.Fatalf("Failed to auto migrate database: %v", err)
+		return fmt.Errorf("connect database: %w", err)
 	}
 	defer db.CloseDB(sqlDB)
+	if err := db.AutoMigrate(sqlDB); err != nil {
+		return fmt.Errorf("migrate database: %w", err)
+	}
 
 	// 连接 Redis (可选，用于缓存)
-	cache, err := rediscache.NewFromEnv(&cfg.Redis)
+	cache, err := rediscache.NewFromConfig(&cfg.Redis)
 	if err != nil {
 		log.Printf("Redis config error (cache disabled): %v", err)
 		cache = nil
@@ -82,7 +98,7 @@ func main() {
 		}
 	}
 
-	// Pprof
+	// 可按环境配置启用诊断端口。
 	pprofServer, err := observability.NewPprofServer(
 		"API",
 		cfg.ObservabilityConfig.Pprof.Enabled,
@@ -95,28 +111,46 @@ func main() {
 		defer pprofServer.Close()
 	}
 
-	// 设置路由
-	ctx, stop := context.WithCancel(context.Background())
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	var r *gin.Engine
-	if len(cfg.KafkaBrokers) > 0 {
-		producer, err := kafka.NewProducer(cfg.KafkaBrokers)
-		if err != nil {
-			log.Fatal(err)
-		}
-		defer producer.Close()
-		r = apphttp.SetKafkaRouter(ctx, sqlDB, cache, producer, cfg.KafkaBrokers, cfg.FollowingFeed)
-	} else {
-		rmq, err := rabbitmq.NewRabbitMQ(&cfg.RabbitMQ)
-		if err != nil {
-			log.Printf("RabbitMQ unavailable: %v", err)
-		} else {
-			defer rmq.Close()
-		}
-		r = apphttp.SetRouter(sqlDB, cache, rmq, cfg.FollowingFeed)
+
+	hub := notification.NewSSEHub(sqlDB)
+	server := &http.Server{
+		Addr:        ":" + strconv.Itoa(cfg.Server.Port),
+		Handler:     apphttp.NewRouter(sqlDB, cache, producer, hub, cfg.FollowingFeed),
+		BaseContext: func(net.Listener) context.Context { return ctx },
 	}
+	listener, err := net.Listen("tcp", server.Addr)
+	if err != nil {
+		return err
+	}
+	notificationsDone := make(chan struct{})
+	go func() {
+		defer close(notificationsDone)
+		notification.Consume(ctx, cfg.KafkaBrokers, sqlDB, hub)
+	}()
+	defer func() {
+		stop()
+		<-notificationsDone
+	}()
+
+	serverDone := make(chan error, 1)
+	go func() { serverDone <- server.Serve(listener) }()
 	log.Printf("Server is running on port %d", cfg.Server.Port)
-	if err := r.Run(":" + strconv.Itoa(cfg.Server.Port)); err != nil {
-		log.Fatalf("Failed to run server: %v", err)
+	select {
+	case err := <-serverDone:
+		return err
+	case <-ctx.Done():
+		// 服务停止时取消 SSE 和其他请求，再等待仍在运行的 HTTP 处理。
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := server.Shutdown(shutdownCtx); err != nil {
+			_ = server.Close()
+			return err
+		}
+		if err := <-serverDone; !errors.Is(err, http.ErrServerClosed) {
+			return err
+		}
+		return nil
 	}
 }

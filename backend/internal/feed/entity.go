@@ -65,7 +65,7 @@ type ListByPopularityRequest struct {
 	Offset         int   `json:"offset"` // 下一页从这里开始；第一页传0
 	LatestIDBefore *uint `json:"latest_id_before,omitempty"`
 
-	// DB fallback 用（可选）
+	// MySQL 回源分页时使用。
 	LatestPopularity int64     `json:"latest_popularity"`
 	LatestBefore     time.Time `json:"latest_before"`
 }

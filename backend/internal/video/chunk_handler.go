@@ -1,6 +1,7 @@
 package video
 
 import (
+	"context"
 	"crypto/md5"
 	"encoding/json"
 	"errors"
@@ -11,8 +12,8 @@ import (
 	"path/filepath"
 	"time"
 
+	rediscache "feedsystem_video_go/internal/infra/redis"
 	"feedsystem_video_go/internal/middleware/jwt"
-	rediscache "feedsystem_video_go/internal/middleware/redis"
 
 	"github.com/gin-gonic/gin"
 )
@@ -37,11 +38,11 @@ func (h *ChunkUploadHandler) hashKey(accountID uint, fileHash string) string {
 	return h.cache.Key("chunk_upload_hash:%d:%s", accountID, fileHash)
 }
 
-func (h *ChunkUploadHandler) getSession(ctx *gin.Context, uploadID string) (*ChunkUploadSession, error) {
+func (h *ChunkUploadHandler) getSession(ctx context.Context, uploadID string) (*ChunkUploadSession, error) {
 	if h.cache == nil {
 		return nil, errChunkCacheUnavailable
 	}
-	b, err := h.cache.GetBytes(ctx.Request.Context(), h.sessionKey(uploadID))
+	b, err := h.cache.GetBytes(ctx, h.sessionKey(uploadID))
 	if err != nil {
 		return nil, fmt.Errorf("upload session not found")
 	}
@@ -52,7 +53,7 @@ func (h *ChunkUploadHandler) getSession(ctx *gin.Context, uploadID string) (*Chu
 	return &s, nil
 }
 
-func (h *ChunkUploadHandler) saveSession(ctx *gin.Context, s *ChunkUploadSession) error {
+func (h *ChunkUploadHandler) saveSession(ctx context.Context, s *ChunkUploadSession) error {
 	if h.cache == nil {
 		return errChunkCacheUnavailable
 	}
@@ -60,7 +61,7 @@ func (h *ChunkUploadHandler) saveSession(ctx *gin.Context, s *ChunkUploadSession
 	if err != nil {
 		return err
 	}
-	return h.cache.SetBytes(ctx.Request.Context(), h.sessionKey(s.UploadID), b, sessionTTL)
+	return h.cache.SetBytes(ctx, h.sessionKey(s.UploadID), b, sessionTTL)
 }
 
 func (h *ChunkUploadHandler) InitChunkUpload(c *gin.Context) {
@@ -87,15 +88,15 @@ func (h *ChunkUploadHandler) InitChunkUpload(c *gin.Context) {
 		return
 	}
 
-	// Check for existing session (resume)
+	// 检查是否有可续传的上传会话。
 	hashKey := h.hashKey(accountID, req.FileHash)
 	existingID, err := h.cache.GetBytes(c.Request.Context(), hashKey)
 	if err == nil && len(existingID) > 0 {
-		session, sessErr := h.getSession(c, string(existingID))
+		session, sessErr := h.getSession(c.Request.Context(), string(existingID))
 		if sessErr == nil {
-			// Refresh TTL on resume
+			// 续传时延长会话有效期。
 			_ = h.cache.SetBytes(c.Request.Context(), hashKey, existingID, sessionTTL)
-			_ = h.saveSession(c, session)
+			_ = h.saveSession(c.Request.Context(), session)
 			c.JSON(http.StatusOK, gin.H{
 				"upload_id":       session.UploadID,
 				"uploaded_chunks": session.UploadedChunks(),
@@ -117,7 +118,7 @@ func (h *ChunkUploadHandler) InitChunkUpload(c *gin.Context) {
 		UploadedBits: make([]bool, req.TotalChunks),
 	}
 
-	if err := h.saveSession(c, session); err != nil {
+	if err := h.saveSession(c.Request.Context(), session); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create session"})
 		return
 	}
@@ -145,7 +146,7 @@ func (h *ChunkUploadHandler) UploadChunk(c *gin.Context) {
 		return
 	}
 
-	session, err := h.getSession(c, req.UploadID)
+	session, err := h.getSession(c.Request.Context(), req.UploadID)
 	if err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
 		return
@@ -221,7 +222,7 @@ func (h *ChunkUploadHandler) UploadChunk(c *gin.Context) {
 	}
 
 	session.UploadedBits[req.ChunkIndex] = true
-	if err := h.saveSession(c, session); err != nil {
+	if err := h.saveSession(c.Request.Context(), session); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to update session"})
 		return
 	}
@@ -241,7 +242,7 @@ func (h *ChunkUploadHandler) ChunkStatus(c *gin.Context) {
 		return
 	}
 
-	session, err := h.getSession(c, req.UploadID)
+	session, err := h.getSession(c.Request.Context(), req.UploadID)
 	if err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
 		return
@@ -276,7 +277,7 @@ func (h *ChunkUploadHandler) CompleteChunkUpload(c *gin.Context) {
 		return
 	}
 
-	session, err := h.getSession(c, req.UploadID)
+	session, err := h.getSession(c.Request.Context(), req.UploadID)
 	if err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
 		return
@@ -356,10 +357,10 @@ func (h *ChunkUploadHandler) CompleteChunkUpload(c *gin.Context) {
 	}
 	finalFile.Close()
 
-	// Clean up temp chunks
+	// 合并成功后清理临时分片。
 	_ = os.RemoveAll(tmpDir)
 
-	// Clean up Redis session
+	// 释放 Redis 中的上传会话。
 	_ = h.cache.Del(c.Request.Context(), h.sessionKey(req.UploadID))
 	_ = h.cache.Del(c.Request.Context(), h.hashKey(accountID, session.FileHash))
 

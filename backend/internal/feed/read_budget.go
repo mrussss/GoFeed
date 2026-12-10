@@ -57,7 +57,7 @@ func (budget feedReadBudget) acquire(ctx context.Context) error {
 	}
 }
 
-// readFeedFallbackMySQL reserves one slot for a fallback or rebuild query.
+// readFeedFallbackMySQL 为一次回源或重建查询申请并发额度。
 func readFeedFallbackMySQL[T any](ctx context.Context, budget feedReadBudget, query func(context.Context) (T, error)) (T, error) {
 	var zero T
 	if err := budget.acquire(ctx); err != nil {
@@ -67,7 +67,7 @@ func readFeedFallbackMySQL[T any](ctx context.Context, budget feedReadBudget, qu
 	return readFeedMySQL(ctx, query)
 }
 
-// readFeedMySQL bounds connection pool wait and execution for one query.
+// readFeedMySQL 为单次查询限制总时长，包含等待连接池的时间。
 func readFeedMySQL[T any](ctx context.Context, query func(context.Context) (T, error)) (T, error) {
 	var zero T
 	if err := ctx.Err(); err != nil {

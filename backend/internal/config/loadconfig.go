@@ -6,6 +6,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"gopkg.in/yaml.v3"
 )
@@ -15,7 +16,6 @@ type Config struct {
 	Database            DatabaseConfig        `yaml:"database"`
 	Redis               RedisConfig           `yaml:"redis"`
 	KafkaBrokers        []string              `yaml:"kafka_brokers"`
-	RabbitMQ            RabbitMQConfig        `yaml:"rabbitmq"`
 	FollowingFeed       FollowingFeedConfig   `yaml:"following_feed"`
 	FollowingFanout     FollowingFanoutConfig `yaml:"following_fanout"`
 	ObservabilityConfig ObservabilityConfig   `yaml:"observability"`
@@ -32,13 +32,14 @@ func DefaultFollowingFeedConfig() FollowingFeedConfig {
 }
 
 type FollowingFanoutConfig struct {
-	InboxMaxLen        int64 `yaml:"inbox_max_len"`
-	AuthorOutboxMaxLen int64 `yaml:"author_outbox_max_len"`
-	BatchSize          int   `yaml:"batch_size"`
+	InboxMaxLen int64 `yaml:"inbox_max_len"`
+	// 沿用原配置字段，让已有部署继续读取相同的时间线容量。
+	AuthorTimelineMaxLen int64 `yaml:"author_outbox_max_len"`
+	BatchSize            int   `yaml:"batch_size"`
 }
 
 func DefaultFollowingFanoutConfig() FollowingFanoutConfig {
-	return FollowingFanoutConfig{InboxMaxLen: 1000, AuthorOutboxMaxLen: 500, BatchSize: 2000}
+	return FollowingFanoutConfig{InboxMaxLen: 1000, AuthorTimelineMaxLen: 500, BatchSize: 2000}
 }
 
 type ServerConfig struct {
@@ -58,15 +59,6 @@ type RedisConfig struct {
 	Port     int    `yaml:"port"`
 	Password string `yaml:"password"`
 	DB       int    `yaml:"db"`
-}
-
-type RabbitMQConfig struct {
-	VHost                string `yaml:"vhost"`
-	LikePublishTimeoutMS int    `yaml:"like_publish_timeout_ms"`
-	Host                 string `yaml:"host"`
-	Port                 int    `yaml:"port"`
-	Username             string `yaml:"username"`
-	Password             string `yaml:"password"`
 }
 
 type ObservabilityConfig struct {
@@ -92,7 +84,7 @@ func Load(filename string) (Config, error) {
 	if thresholds.LowThreshold < 0 || thresholds.LowThreshold >= thresholds.InitialThreshold || thresholds.InitialThreshold >= thresholds.HighThreshold {
 		return Config{}, errors.New("following_feed requires 0 <= low_threshold < initial_threshold < high_threshold")
 	}
-	if fanout := cfg.FollowingFanout; fanout.InboxMaxLen <= 0 || fanout.AuthorOutboxMaxLen <= 0 || fanout.BatchSize <= 0 {
+	if fanout := cfg.FollowingFanout; fanout.InboxMaxLen <= 0 || fanout.AuthorTimelineMaxLen <= 0 || fanout.BatchSize <= 0 {
 		return Config{}, errors.New("following_fanout requires positive index limits and batch_size")
 	}
 
@@ -146,25 +138,11 @@ func ApplyEnvOverrides(cfg *Config) {
 		}
 	}
 	if v, ok := os.LookupEnv("KAFKA_BROKERS"); ok {
-		cfg.KafkaBrokers = strings.FieldsFunc(v, func(r rune) bool { return r == ',' || r == ' ' })
-	}
-	if v := os.Getenv("RABBITMQ_HOST"); v != "" {
-		cfg.RabbitMQ.Host = v
-	}
-	if v := os.Getenv("RABBITMQ_PORT"); v != "" {
-		if port, err := strconv.Atoi(v); err == nil {
-			cfg.RabbitMQ.Port = port
-		}
-	}
-	if v := os.Getenv("RABBITMQ_USER"); v != "" {
-		cfg.RabbitMQ.Username = v
-	}
-	if v := os.Getenv("RABBITMQ_PASS"); v != "" {
-		cfg.RabbitMQ.Password = v
+		cfg.KafkaBrokers = strings.FieldsFunc(v, func(r rune) bool { return r == ',' || unicode.IsSpace(r) })
 	}
 }
 
-// bool用来表示是否使用了默认配置，true表示使用了默认配置
+// LoadLocalDev 在配置文件缺失时使用本机默认值，第二个返回值表示是否使用了默认配置。
 func LoadLocalDev(filename string) (Config, bool, error) {
 	cfg, err := Load(filename)
 	if err == nil {
@@ -196,12 +174,6 @@ func DefaultLocalConfig() Config {
 			Port:     6379,
 			Password: "123456",
 			DB:       0,
-		},
-		RabbitMQ: RabbitMQConfig{
-			Host:     "localhost",
-			Port:     5672,
-			Username: "admin",
-			Password: "password123",
 		},
 		ObservabilityConfig: ObservabilityConfig{
 			Pprof: PprofConfig{

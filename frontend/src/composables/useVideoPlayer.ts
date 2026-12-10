@@ -56,7 +56,7 @@ export function useVideoPlayer(scrollerRef: ReturnType<typeof ref<HTMLDivElement
     try {
       await video.play()
     } catch {
-      /* ignore autoplay errors */
+      /* 浏览器禁止自动播放时等待用户操作。 */
     }
   }
 

@@ -6,15 +6,15 @@ import (
 )
 
 const (
-	GlobalTimelineKey       = "feed:global_timeline:v2"
+	GlobalTimelineKey       = "feed:index:global"
 	GlobalTimelineLimit     = 1000
 	followingTimestampWidth = 13
 	videoIDWidth            = 20
 	MaxTimestamp            = 9_999_999_999_999
 )
 
-// FollowingMember sorts ascending by (publishedAtMS, videoID). Use a reverse
-// lexicographic traversal to read newest candidates first at score zero.
+// FollowingMember 将毫秒时间戳和视频 ID 编码为固定宽度字符串。
+// ZSET 分数统一设为零，按字典序反向读取便可得到最新候选。
 func FollowingMember(publishedAtMS int64, videoID uint) (string, error) {
 	if publishedAtMS < 0 || publishedAtMS > MaxTimestamp || videoID == 0 {
 		return "", fmt.Errorf("candidate outside following member format: timestamp=%d video=%d", publishedAtMS, videoID)
@@ -55,16 +55,17 @@ func parseFixedVideoID(member string) (uint, bool) {
 
 const (
 	PopularityMinuteFormat = "200601021504"
-	PopularityBucketKey    = "hot:video:1m:v2:%s"
-	PopularitySnapshotKey  = "hot:video:merge:1m:v2:%s"
+	PopularityBucketKey    = "hot:video:minute:%s"
+	PopularitySnapshotKey  = "hot:video:minute_snapshot:%s"
 )
 
 const (
-	AuthorTimelineKey = "feed:v2:author_timeline:%d"
-	InboxKey          = "feed:v2:inbox:%d"
-	FollowingKey      = "feed:v2:following:%d"
-	ActiveKey         = "feed:v2:active:%d"
-	PullRequiredKey   = "feed:v2:pull_required_authors"
-	DeletedVideosKey  = "feed:v2:deleted_videos"
+	AuthorTimelineKey = "feed:index:author:%d"
+	InboxKey          = "feed:index:inbox:%d"
+	FollowingKey      = "feed:index:following:%d"
+	ActiveKey         = "feed:index:active:%d"
+	PullRequiredKey   = "feed:index:pull_required_authors"
+	DeletedVideosKey  = "feed:index:deleted_videos"
+	AuthorRepairKey   = "feed:index:author_repair"
 	Ready             = "!"
 )

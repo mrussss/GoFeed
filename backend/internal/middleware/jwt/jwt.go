@@ -10,12 +10,12 @@ import (
 
 	"feedsystem_video_go/internal/account"
 	"feedsystem_video_go/internal/auth"
-	rediscache "feedsystem_video_go/internal/middleware/redis"
+	rediscache "feedsystem_video_go/internal/infra/redis"
 
 	"github.com/gin-gonic/gin"
 )
 
-// JWTAuth check jwt token and ensure it matches the currently stored token.
+// JWTAuth 校验签名，并通过会话状态识别已退出或被替换的令牌。
 func JWTAuth(accountRepo *account.AccountRepository, cache *rediscache.Client) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		authHeader := c.GetHeader("Authorization")
@@ -92,7 +92,7 @@ func check(c *gin.Context, claims *auth.Claims, tokenString string, accountRepo 
 		}
 	}
 
-	// Kafka command writes preserve revocation checks without falling back to SQL.
+	// 点赞入口使用 Redis 检查会话撤销状态，Redis 不可用时拒绝请求。
 	if accountRepo == nil && cache == nil {
 		c.AbortWithStatusJSON(http.StatusServiceUnavailable, gin.H{"error": "session cache unavailable"})
 		return

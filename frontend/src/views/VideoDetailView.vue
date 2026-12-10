@@ -45,7 +45,7 @@ function likeItem() {
 }
 function protectDetail(fromRead = false) { const item = likeItem(); if (item) protectLike(item, fromRead) }
 
-// Keep the raw detail count until the separate isLiked read can reconcile it.
+// 先保留详情接口返回的计数，等点赞状态接口补齐当前用户的状态。
 let serverLikesCount = 0
 
 const muted = ref(true)
@@ -117,8 +117,7 @@ async function play() {
   try {
     await videoEl.value.play()
   } catch {
-    // ignore
-  }
+      }
 }
 
 function toggleMute() {

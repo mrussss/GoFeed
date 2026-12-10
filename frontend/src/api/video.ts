@@ -29,7 +29,7 @@ export function getDetail(id: number) {
   return postJson<Video>('/video/getDetail', { id })
 }
 
-// --- Chunk Upload API ---
+// 视频分片上传
 
 export type InitChunkUploadResponse = {
   upload_id: string

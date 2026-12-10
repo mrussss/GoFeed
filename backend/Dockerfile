@@ -1,8 +1,8 @@
 # syntax=docker/dockerfile:1.7
 #
-# Multi-stage build for backend API and worker.
+# 分别构建 API 与 Worker 镜像。
 #
-# Build:
+# 构建命令
 #   docker build -f backend/Dockerfile -t feedsystem-backend:api --target api .
 #   docker build -f backend/Dockerfile -t feedsystem-backend:worker --target worker .
 #

@@ -2,15 +2,16 @@ package main
 
 import (
 	"context"
+	"errors"
 	"feedsystem_video_go/internal/config"
 	"feedsystem_video_go/internal/db"
-	"feedsystem_video_go/internal/middleware/kafka"
-	mqrabbit "feedsystem_video_go/internal/middleware/rabbitmq"
-	rediscache "feedsystem_video_go/internal/middleware/redis"
+	"feedsystem_video_go/internal/feed"
+	"feedsystem_video_go/internal/infra/kafka"
+	rediscache "feedsystem_video_go/internal/infra/redis"
+	"feedsystem_video_go/internal/like"
 	"feedsystem_video_go/internal/observability"
-	"feedsystem_video_go/internal/social"
 	"feedsystem_video_go/internal/video"
-	"feedsystem_video_go/internal/worker"
+	"fmt"
 	"log"
 	"os"
 	"os/signal"
@@ -22,22 +23,41 @@ import (
 	"gorm.io/gorm"
 )
 
-func connectWithRetry(name string, maxRetries int, fn func() error) {
-	for i := 0; i < maxRetries; i++ {
-		if err := fn(); err == nil {
-			return
+func connectMySQL(ctx context.Context, cfg config.DatabaseConfig) (*gorm.DB, error) {
+	const attempts = 10
+	var err error
+	for i := range attempts {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
 		}
-		wait := time.Duration(1<<i) * time.Second
-		if wait > 30*time.Second {
-			wait = 30 * time.Second
+		var conn *gorm.DB
+		conn, err = db.NewDB(cfg)
+		if err == nil {
+			return conn, nil
 		}
-		log.Printf("%s 不可用，%v 后重试 (%d/%d)...", name, wait, i+1, maxRetries)
-		time.Sleep(wait)
+		if i == attempts-1 {
+			break
+		}
+		wait := min(time.Duration(1<<i)*time.Second, 30*time.Second)
+		log.Printf("MySQL 不可用，%v 后重试 (%d/%d): %v", wait, i+1, attempts, err)
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(wait):
+		}
 	}
-	log.Fatalf("%s: 超过最大重试次数", name)
+	return nil, fmt.Errorf("connect MySQL after %d attempts: %w", attempts, err)
 }
 
 func main() {
+	if err := run(); err != nil && !errors.Is(err, context.Canceled) {
+		log.Fatal(err)
+	}
+}
+
+func run() error {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
 	// 加载 .env（本地开发）
 	if err := godotenv.Load(); err != nil {
 		log.Println(".env not found; continuing")
@@ -50,41 +70,38 @@ func main() {
 	log.Printf("Loading config from %s", configPath)
 	cfg, usedDefault, err := config.LoadLocalDev(configPath)
 	if err != nil {
-		log.Fatalf("Failed to load config: %v", err)
+		return fmt.Errorf("load config: %w", err)
 	}
 	if usedDefault {
 		log.Printf("Config File %s not found, using default local config", configPath)
 	} else {
 		log.Printf("Config loaded from file: %s", configPath)
 	}
-	// 连接数据库（带重试）
-	var sqlDB *gorm.DB
-	connectWithRetry("MySQL", 10, func() error {
-		var err error
-		sqlDB, err = db.NewDB(cfg.Database)
+	producer, err := kafka.NewProducer(cfg.KafkaBrokers)
+	if err != nil {
 		return err
-	})
+	}
+	defer producer.Close()
+
+	// 连接数据库（带重试）
+	sqlDB, err := connectMySQL(ctx, cfg.Database)
+	if err != nil {
+		return err
+	}
 	defer db.CloseDB(sqlDB)
 
-	// Keep the video client available for recovery even if Redis starts down.
-	videoCache, err := rediscache.NewFromEnv(&cfg.Redis)
-	cache := videoCache
+	// Redis 配置错误时无法写入 Feed 索引。暂时连不上时保留客户端以便重试。
+	videoCache, err := rediscache.NewFromConfig(&cfg.Redis)
 	if err != nil {
-		log.Printf("Redis config error (like cache invalidation disabled): %v", err)
-		cache = nil
-	} else {
-		defer videoCache.Close()
-		pingCtx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
-		defer cancel()
-		if err := cache.Ping(pingCtx); err != nil {
-			log.Printf("Redis not available (like cache invalidation disabled): %v", err)
-			cache = nil
-		} else {
-			log.Printf("Redis connected (like cache invalidation enabled)")
-		}
+		return err
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
+	defer videoCache.Close()
+	pingCtx, cancel := context.WithTimeout(ctx, 300*time.Millisecond)
+	err = videoCache.Ping(pingCtx)
+	cancel()
+	if err != nil {
+		log.Printf("Redis unavailable at startup: %v", err)
+	}
 
 	pprofServer, err := observability.NewPprofServer(
 		"Worker",
@@ -98,30 +115,26 @@ func main() {
 		defer pprofServer.Close()
 	}
 
-	if len(cfg.KafkaBrokers) == 0 {
-		runLegacy(ctx, stop, cfg, sqlDB, videoCache, cache)
-		return
-	}
-	producer, err := kafka.NewProducer(cfg.KafkaBrokers)
-	if err != nil {
-		log.Fatal(err)
-	}
-	defer producer.Close()
-	index := worker.NewFollowingIndex(sqlDB, videoCache, cfg.FollowingFanout)
-	likeRepo := video.NewLikeRepository(sqlDB)
+	// 使用既有组名接续 Kafka 上各分区的消费位点。
+	const (
+		globalTimelineGroup = "global-timeline-v2"
+		followingIndexGroup = "following-index-v2"
+	)
+	index := feed.NewFollowingIndex(sqlDB, videoCache, cfg.FollowingFanout)
+	likeRepo := like.NewLikeRepository(sqlDB)
 	var workers sync.WaitGroup
 	for _, run := range []func(){
-		func() { worker.RunKafkaLikes(ctx, cfg.KafkaBrokers, producer, likeRepo, videoCache) },
-		func() { worker.RunLikeDedupCleanup(ctx, likeRepo) },
-		func() { worker.RunKafkaVideoRelay(ctx, sqlDB, producer) },
+		func() { like.RunKafkaLikes(ctx, cfg.KafkaBrokers, producer, likeRepo, videoCache) },
+		func() { like.RunLikeDedupCleanup(ctx, likeRepo) },
+		func() { video.RelayOutbox(ctx, sqlDB, producer) },
 		func() { index.Maintain(ctx) },
 		func() {
-			worker.RunKafkaVideoConsumer(ctx, cfg.KafkaBrokers, producer, "global-timeline-v2", func(ctx context.Context, event worker.VideoEvent) error {
-				return worker.ApplyGlobalEvent(ctx, videoCache, event)
+			feed.ConsumeVideoEvents(ctx, cfg.KafkaBrokers, producer, globalTimelineGroup, func(ctx context.Context, event video.Event) error {
+				return feed.ApplyGlobalEvent(ctx, videoCache, event)
 			})
 		},
 		func() {
-			worker.RunKafkaVideoConsumer(ctx, cfg.KafkaBrokers, producer, "following-index-v2", index.Apply)
+			feed.ConsumeVideoEvents(ctx, cfg.KafkaBrokers, producer, followingIndexGroup, index.Apply)
 		},
 	} {
 		workers.Add(1)
@@ -131,41 +144,5 @@ func main() {
 		}()
 	}
 	workers.Wait()
-}
-
-func runLegacy(ctx context.Context, stop context.CancelFunc, cfg config.Config, sqlDB *gorm.DB, videoCache, cache *rediscache.Client) {
-	// One durable command Relay and one reconnecting four-partition group.
-	likeRepo := video.NewLikeRepository(sqlDB)
-	commandMQ := mqrabbit.NewLikeCommandMQ(cfg.RabbitMQ)
-	defer commandMQ.Close()
-	commandsDone := make(chan struct{}, 2)
-	go func() {
-		defer func() { commandsDone <- struct{}{} }()
-		_ = worker.NewLikeCommandRelay(sqlDB, commandMQ, time.Second).Run(ctx)
-	}()
-	go func() {
-		defer func() { commandsDone <- struct{}{} }()
-		_ = worker.RunLikeCommandConsumers(ctx, cfg.RabbitMQ, likeRepo, cache)
-	}()
-	defer func() { stop(); <-commandsDone; <-commandsDone }()
-
-	timelineMQ := mqrabbit.NewTimelineMQ(cfg.RabbitMQ)
-	defer timelineMQ.Close()
-	var videoWorkers sync.WaitGroup
-	for _, run := range []func(){
-		func() { worker.RelayVideoOutbox(ctx, sqlDB, timelineMQ) },
-		func() { worker.RunGlobalTimelineConsumer(ctx, cfg.RabbitMQ, videoCache) },
-		func() {
-			worker.RunFollowingFanoutConsumer(ctx, cfg.RabbitMQ, social.NewSocialRepository(sqlDB), videoCache, cfg.FollowingFanout)
-		},
-	} {
-		videoWorkers.Add(1)
-		go func() {
-			defer videoWorkers.Done()
-			run()
-		}()
-	}
-	defer func() { stop(); videoWorkers.Wait() }()
-
-	<-ctx.Done()
+	return nil
 }

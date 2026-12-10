@@ -2,7 +2,7 @@
   "info": {
     "name": "FeedSystem API (All-in-One)",
     "_postman_id": "1a41aef7-6f8a-4bc4-8f55-0c6b12b930d2",
-    "description": "All endpoints in one collection.\n\nSuggested run order:\n1) Account/Register\n2) Account/Login (auto-saves jwt_token)\n3) Account/Find By Username (auto-saves accountId)\n4) Social/* (optional)\n5) Video/Publish (auto-saves videoId)\n6) Like/* (optional)\n7) Feed/* (optional; copy next fields for pagination)\n\nNotes:\n- JWT protected endpoints require Authorization: Bearer {{jwt_token}}.\n- Like writes return 202 for durable acceptance, not applied state. Keep request IDs for retries; clear likeRequestId/unlikeRequestId only for a new operation (including account/video changes). Read counts via /video/getDetail.\n- Pagination vars:\n  - /feed/listLatest: response.next_time (unix seconds) -> feedLatestTime\n  - /feed/listLikesCount: response.next_likes_count_before/next_id_before -> feedLikesCountBefore/feedLikesIDBefore",
+    "description": "All endpoints in one collection.\n\nSuggested run order:\n1) Account/Register\n2) Account/Login (auto-saves jwt_token)\n3) Account/Find By Username (auto-saves accountId)\n4) Social/* (optional)\n5) Video/Publish (auto-saves videoId)\n6) Like/* (optional)\n7) Feed/* (optional; copy next fields for pagination)\n\nNotes:\n- JWT protected endpoints require Authorization: Bearer {{jwt_token}}.\n- Like writes return 202 for durable acceptance, not applied state. Keep request IDs for retries; clear likeRequestId/unlikeRequestId only for a new operation (including account/video changes). Read counts via /video/getDetail.\n- Pagination vars:\n  - /feed/listLatest: use next_time (Unix milliseconds) and next_id_before together\n  - /feed/listLikesCount: response.next_likes_count_before/next_id_before -> feedLikesCountBefore/feedLikesIDBefore",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "event": [
@@ -30,6 +30,7 @@
           "ensure(\"publishedVideoId\", \"\");",
           "ensure(\"feedLimit\", \"10\");",
           "ensure(\"feedLatestTime\", \"0\");",
+          "ensure(\"feedLatestIDBefore\", \"0\");",
           "ensure(\"feedLikesCountBefore\", \"0\");",
           "ensure(\"feedLikesIDBefore\", \"0\");",
           "ensure(\"commentContent\", `comment_${Date.now()}`);",
@@ -583,8 +584,21 @@
           }
         },
         {
-          "name": "List Latest Feed (save feedLatestTime)",
+          "name": "List Latest Feed (save compound cursor)",
           "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const limit = Number(pm.collectionVariables.get(\"feedLimit\"));",
+                  "const at = Number(pm.collectionVariables.get(\"feedLatestTime\"));",
+                  "const id = Number(pm.collectionVariables.get(\"feedLatestIDBefore\"));",
+                  "const body = id > 0 ? { limit, latest_time: at, id_before: id } : { limit };",
+                  "pm.request.body.update(JSON.stringify(body));"
+                ]
+              }
+            },
             {
               "listen": "test",
               "script": {
@@ -592,7 +606,8 @@
                 "exec": [
                   "let json = {};",
                   "try { json = pm.response.json(); } catch (e) {}",
-                  "if (json && typeof json.next_time !== \"undefined\") pm.collectionVariables.set(\"feedLatestTime\", String(json.next_time));"
+                  "pm.collectionVariables.set(\"feedLatestTime\", String(json.has_more ? json.next_time : 0));",
+                  "pm.collectionVariables.set(\"feedLatestIDBefore\", String(json.has_more ? json.next_id_before : 0));"
                 ]
               }
             }
@@ -602,7 +617,7 @@
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"limit\": {{feedLimit}},\n  \"latest_time\": {{feedLatestTime}}\n}"
+              "raw": "{\n  \"limit\": {{feedLimit}}\n}"
             },
             "url": {
               "raw": "{{host}}/feed/listLatest",
@@ -658,6 +673,7 @@
     { "key": "publishedVideoId", "value": "" },
     { "key": "feedLimit", "value": "10" },
     { "key": "feedLatestTime", "value": "0" },
+    { "key": "feedLatestIDBefore", "value": "0" },
     { "key": "feedLikesCountBefore", "value": "0" },
     { "key": "feedLikesIDBefore", "value": "0" },
     { "key": "commentContent", "value": "" },

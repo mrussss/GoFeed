@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"feedsystem_video_go/internal/feed"
 	"fmt"
 	"net/http/httptest"
 	"os"
@@ -17,14 +18,13 @@ import (
 	appdb "feedsystem_video_go/internal/db"
 	"feedsystem_video_go/internal/feedindex"
 	apphttp "feedsystem_video_go/internal/http"
-	"feedsystem_video_go/internal/middleware/rabbitmq"
-	rediscache "feedsystem_video_go/internal/middleware/redis"
+	"feedsystem_video_go/internal/infra/kafka"
+	rediscache "feedsystem_video_go/internal/infra/redis"
+	"feedsystem_video_go/internal/notification"
 	"feedsystem_video_go/internal/social"
 	"feedsystem_video_go/internal/video"
-	"feedsystem_video_go/internal/worker"
 
 	drivermysql "github.com/go-sql-driver/mysql"
-	amqp "github.com/rabbitmq/amqp091-go"
 	"github.com/redis/go-redis/v9"
 	gormmysql "gorm.io/driver/mysql"
 	"gorm.io/gorm"
@@ -70,7 +70,7 @@ func TestPublishFollowingMySQL(t *testing.T) {
 	}
 	db := open()
 	exec := func(t *testing.T, query string) { must(t, db.Exec(query).Error) }
-	// Seed the pre-Phase A schema before running the real startup migration.
+	// 用早期表结构验证 API 启动时的迁移。
 	exec(t, "CREATE TABLE videos (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, author_id BIGINT UNSIGNED NOT NULL, username VARCHAR(255) NOT NULL, title VARCHAR(255) NOT NULL, play_url VARCHAR(255) NOT NULL, cover_url VARCHAR(255) NOT NULL)")
 	exec(t, "CREATE TABLE outbox_msgs (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, video_id BIGINT UNSIGNED, event_type VARCHAR(50), status VARCHAR(50), create_time DATETIME(3))")
 	exec(t, "INSERT INTO videos (id, author_id, username, title, play_url, cover_url) VALUES (1, 1, 'author', 'legacy', '/play', '/cover')")
@@ -147,7 +147,7 @@ func TestPublishFollowingMySQL(t *testing.T) {
 		must(t, db.Create(&social.Social{FollowerID: i, VloggerID: 1}).Error)
 	}
 
-	// All failures occur while the existing author would switch to Pull.
+	// 注入故障时，作者都已满足从 Push 切换为 Pull 的条件。
 	for _, tc := range []struct {
 		table, setup, cleanup string
 	}{
@@ -184,7 +184,7 @@ func TestPublishFollowingMySQL(t *testing.T) {
 	if got := snapshot(first, video.DistributionPush); got != originalEventID {
 		t.Fatalf("event ID changed from %s to %s", originalEventID, got)
 	}
-	// Reopen the pool and recreate the service, then publish in the hysteresis band.
+	// 重开连接池并构造 Service，再验证迟滞区间内的发布。
 	sqlDB, err := db.DB()
 	must(t, err)
 	must(t, sqlDB.Close())
@@ -222,9 +222,13 @@ func TestPublishFollowingMySQL(t *testing.T) {
 	})
 
 	var published video.Video
+	producer, err := kafka.NewProducer([]string{"127.0.0.1:9092"})
+	must(t, err)
+	defer producer.Close()
+	hub := notification.NewSSEHub(db)
 	if !t.Run("http_publish_after_author_lock", func(t *testing.T) {
-		// A distinct high threshold proves the router passes config to Publish.
-		router := apphttp.SetRouter(db, nil, nil, config.FollowingFeedConfig{LowThreshold: 7, InitialThreshold: 8, HighThreshold: 9})
+		// 使用独立阈值，验证路由装配时传入了发布配置。
+		router := apphttp.NewRouter(db, nil, producer, hub, config.FollowingFeedConfig{LowThreshold: 7, InitialThreshold: 8, HighThreshold: 9})
 		token, err := auth.GenerateToken(1, "author")
 		must(t, err)
 		must(t, db.Model(&account.Account{}).Where("id = ?", 1).Update("token", token).Error)
@@ -249,7 +253,7 @@ func TestPublishFollowingMySQL(t *testing.T) {
 			<-done
 		}()
 
-		// Wait for MySQL to report the request queued on the account row.
+		// 等待 MySQL 报告发布请求正在等待账号行锁。
 		tick := time.NewTicker(10 * time.Millisecond)
 		defer tick.Stop()
 		for {
@@ -270,7 +274,7 @@ func TestPublishFollowingMySQL(t *testing.T) {
 			case <-tick.C:
 			}
 		}
-		// Separate the observed wait from release even at millisecond precision.
+		// 拉开确认等待与释放锁的时间，避免毫秒取整后难以区分。
 		boundary := time.Now().Truncate(time.Millisecond).Add(time.Millisecond)
 		timer := time.NewTimer(time.Until(boundary))
 		defer timer.Stop()
@@ -299,52 +303,30 @@ func TestPublishFollowingMySQL(t *testing.T) {
 	}
 
 	t.Run("global_timeline", func(t *testing.T) {
-		amqpURL, redisAddr := os.Getenv("FOLLOWING_TEST_AMQP_URL"), os.Getenv("C_TEST_REDIS_ADDR")
-		if amqpURL == "" || redisAddr == "" {
-			t.Skip("set isolated FOLLOWING_TEST_AMQP_URL and C_TEST_REDIS_ADDR for timeline regression")
+		redisAddr := os.Getenv("C_TEST_REDIS_ADDR")
+		if redisAddr == "" {
+			t.Skip("set isolated C_TEST_REDIS_ADDR for timeline regression")
 		}
-		uri, err := amqp.ParseURI(amqpURL)
-		if err != nil || !strings.HasPrefix(uri.Vhost, "gofeed-following-test-") {
-			t.Fatal("isolated gofeed-following-test-* vhost required")
-		}
-		mq := config.RabbitMQConfig{Host: uri.Host, Port: uri.Port, Username: uri.Username, Password: uri.Password, VHost: uri.Vhost}
-		timeline := rabbitmq.NewTimelineMQ(mq)
-		defer timeline.Close()
 		raw := redis.NewClient(&redis.Options{Addr: redisAddr, DB: 15})
 		defer raw.Close()
 		cache := rediscache.NewClient(raw, schema+":")
 		defer cache.DelByPattern(context.Background(), schema+":*")
-		workerCtx, stop := context.WithCancel(ctx)
-		done := make(chan struct{})
-		go func() {
-			defer close(done)
-			worker.RunGlobalTimelineConsumer(workerCtx, mq, cache)
-		}()
-		defer func() { stop(); <-done }()
-		_, err = worker.RelayVideoOutboxOnce(ctx, db, timeline)
-		must(t, err)
 
-		router := apphttp.SetRouter(db, cache, nil)
+		router := apphttp.NewRouter(db, cache, producer, hub, config.DefaultFollowingFeedConfig())
 		key := cache.Key(feedindex.GlobalTimelineKey)
 		for _, row := range []struct {
 			id uint
 			at time.Time
 		}{{oldVideo.ID, oldOutbox.CreateTime}, {published.ID, published.CreateTime}} {
+			must(t, feed.ApplyGlobalEvent(ctx, cache, video.Event{
+				Type: "video_published", VideoID: row.id, CreatedMS: row.at.UnixMilli(),
+			}))
 			member, err := feedindex.FollowingMember(row.at.UnixMilli(), row.id)
 			must(t, err)
-			deadline := time.Now().Add(5 * time.Second)
-			for {
-				score, err := raw.ZScore(ctx, key, member).Result()
-				if err == nil {
-					if score != 0 {
-						t.Fatalf("timeline score = %.0f, want 0", score)
-					}
-					break
-				}
-				if err != redis.Nil || time.Now().After(deadline) {
-					t.Fatalf("timeline missing video %d: %v", row.id, err)
-				}
-				time.Sleep(20 * time.Millisecond)
+			score, err := raw.ZScore(ctx, key, member).Result()
+			must(t, err)
+			if score != 0 {
+				t.Fatalf("timeline score = %.0f, want 0", score)
 			}
 		}
 		res := httptest.NewRecorder()

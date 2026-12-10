@@ -15,16 +15,10 @@ import (
 )
 
 type Repository struct{ db *gorm.DB }
-type Service struct{ repo *Repository }
-type Handler struct{ service *Service }
+type Handler struct{ repo *Repository }
 
 func NewRepository(db *gorm.DB) *Repository { return &Repository{db: db} }
-func NewService(repo *Repository) *Service  { return &Service{repo: repo} }
-func NewHandler(service *Service) *Handler  { return &Handler{service: service} }
-
-func (r *Repository) AutoMigrate(ctx context.Context) error {
-	return r.db.WithContext(ctx).AutoMigrate(&Message{})
-}
+func NewHandler(repo *Repository) *Handler  { return &Handler{repo: repo} }
 
 func (r *Repository) Send(ctx context.Context, m *Message) error {
 	m.Content = strings.TrimSpace(m.Content)
@@ -61,7 +55,7 @@ func (h *Handler) Send(c *gin.Context) {
 		return
 	}
 	m := &Message{FromID: fromID, ToID: req.ToID, Content: req.Content}
-	if err := h.service.repo.Send(c.Request.Context(), m); err != nil {
+	if err := h.repo.Send(c.Request.Context(), m); err != nil {
 		c.JSON(apierror.ClassifyHTTPStatus(err), gin.H{"error": err.Error()})
 		return
 	}
@@ -83,7 +77,7 @@ func (h *Handler) List(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "peer_id is required"})
 		return
 	}
-	msgs, err := h.service.repo.List(c.Request.Context(), userID, req.PeerID, 50)
+	msgs, err := h.repo.List(c.Request.Context(), userID, req.PeerID, 50)
 	if err != nil {
 		c.JSON(apierror.ClassifyHTTPStatus(err), gin.H{"error": err.Error()})
 		return

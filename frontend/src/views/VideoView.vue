@@ -33,7 +33,6 @@ const preview = reactive({
   coverUrl: '',
 })
 
-// chunk upload progress
 const uploadProgress = reactive({
   uploadedBytes: 0,
   totalBytes: 0,
@@ -99,7 +98,7 @@ function resetProgress() {
   uploadProgress.percent = 0
 }
 
-// Compute file md5 by reading in 2MB chunks
+// 每次读取 2 MiB 计算文件的 MD5，避免一次加载整部视频。
 async function computeFileMD5(file: File): Promise<string> {
   const chunkSize = 2 << 20
   const spark = new SparkMD5.ArrayBuffer()
@@ -111,7 +110,7 @@ async function computeFileMD5(file: File): Promise<string> {
   return spark.end()
 }
 
-// Compute md5 for a single chunk blob
+// 计算单个分片的 MD5，供服务端校验。
 async function computeChunkMD5(blob: Blob): Promise<string> {
   const buf = await blob.arrayBuffer()
   const spark = new SparkMD5.ArrayBuffer()
@@ -141,7 +140,7 @@ async function uploadVideoChunked(file: File): Promise<videoApi.UploadResponse> 
 
   uploadProgress.totalBytes = file.size
   uploadProgress.uploadedBytes = uploadedSet.size * CHUNK_SIZE
-  // Last chunk might be smaller
+  // 最后一个分片可能不足标准大小。
   if (uploadedSet.has(totalChunks - 1)) {
     uploadProgress.uploadedBytes -= CHUNK_SIZE
     uploadProgress.uploadedBytes += file.size - (totalChunks - 1) * CHUNK_SIZE
@@ -150,7 +149,7 @@ async function uploadVideoChunked(file: File): Promise<videoApi.UploadResponse> 
     ? Math.round((uploadProgress.uploadedBytes / uploadProgress.totalBytes) * 100)
     : 0
 
-  // Build list of chunks that still need uploading
+  // 只上传服务端尚未收到的分片。
   const pending: number[] = []
   for (let i = 0; i < totalChunks; i++) {
     if (!uploadedSet.has(i)) {
@@ -165,7 +164,7 @@ async function uploadVideoChunked(file: File): Promise<videoApi.UploadResponse> 
 
   stage.value = '上传视频'
 
-  // Upload chunks with concurrency limit
+  // 限制上传分片的并发请求数。
   let idx = 0
   const advanceProgress = (chunkIndex: number) => {
     const chunkBytes = chunkIndex === totalChunks - 1
@@ -335,7 +334,7 @@ async function onPublish() {
             </div>
           </div>
 
-          <!-- Upload progress bar -->
+
           <div v-if="busy && uploadProgress.totalBytes > 0" class="progress-wrap">
             <div class="progress-bar">
               <div class="progress-fill" :style="{ width: uploadProgress.percent + '%' }"></div>
