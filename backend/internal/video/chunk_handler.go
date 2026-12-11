@@ -18,7 +18,11 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-const sessionTTL = 24 * time.Hour
+const (
+	sessionTTL      = 24 * time.Hour
+	maxVideoSize    = 200 << 20
+	maxUploadChunks = 10_000
+)
 
 var errChunkCacheUnavailable = errors.New("chunk upload requires redis")
 
@@ -47,9 +51,15 @@ func (h *ChunkUploadHandler) getSession(ctx context.Context, uploadID string) (*
 	if err != nil {
 		return nil, fmt.Errorf("upload session not found")
 	}
+	return decodeChunkSession(uploadID, b)
+}
+
+func decodeChunkSession(uploadID string, b []byte) (*ChunkUploadSession, error) {
 	var s ChunkUploadSession
-	if err := json.Unmarshal(b, &s); err != nil {
-		return nil, fmt.Errorf("invalid session data")
+	if err := json.Unmarshal(b, &s); err != nil || s.UploadID != uploadID || s.TotalChunks != len(s.UploadedBits) ||
+		s.FileSize < 1 || s.FileSize > maxVideoSize || s.ChunkSize < 1 ||
+		int64(s.TotalChunks) != (s.FileSize-1)/s.ChunkSize+1 {
+		return nil, errors.New("invalid session data")
 	}
 	return &s, nil
 }
@@ -63,6 +73,34 @@ func (h *ChunkUploadHandler) saveSession(ctx context.Context, s *ChunkUploadSess
 		return err
 	}
 	return h.cache.SetBytes(ctx, h.sessionKey(s.UploadID), b, sessionTTL)
+}
+
+// markChunkUploaded 合并并发分片的进度，同时避免恢复已过期或已完成的会话。
+func (h *ChunkUploadHandler) markChunkUploaded(ctx context.Context, uploadID string, index int) error {
+	key := h.sessionKey(uploadID)
+	for range 16 {
+		previous, err := h.cache.GetBytes(ctx, key)
+		if err != nil {
+			return err
+		}
+		s, err := decodeChunkSession(uploadID, previous)
+		if err != nil {
+			return err
+		}
+		if s.UploadedBits[index] {
+			return nil
+		}
+		s.UploadedBits[index] = true
+		next, err := json.Marshal(s)
+		if err != nil {
+			return err
+		}
+		updated, err := h.cache.CompareAndSwapBytes(ctx, key, previous, next, sessionTTL)
+		if err != nil || updated {
+			return err
+		}
+	}
+	return errors.New("upload session changed concurrently")
 }
 
 func (h *ChunkUploadHandler) InitChunkUpload(c *gin.Context) {
@@ -83,9 +121,13 @@ func (h *ChunkUploadHandler) InitChunkUpload(c *gin.Context) {
 		return
 	}
 
-	const maxSize = 200 << 20
-	if req.FileSize > maxSize {
+	if req.FileSize > maxVideoSize {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "file size exceeds 200MB limit"})
+		return
+	}
+
+	if req.TotalChunks > maxUploadChunks || int64(req.TotalChunks) != (req.FileSize-1)/req.ChunkSize+1 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid total_chunks"})
 		return
 	}
 
@@ -94,10 +136,10 @@ func (h *ChunkUploadHandler) InitChunkUpload(c *gin.Context) {
 	existingID, err := h.cache.GetBytes(c.Request.Context(), hashKey)
 	if err == nil && len(existingID) > 0 {
 		session, sessErr := h.getSession(c.Request.Context(), string(existingID))
-		if sessErr == nil {
-			// 续传时延长会话有效期。
+		if sessErr == nil && session.AccountID == accountID && session.FileSize == req.FileSize && session.ChunkSize == req.ChunkSize {
+			// 只更新有效期，避免覆盖并发上传的分片进度。
 			_ = h.cache.SetBytes(c.Request.Context(), hashKey, existingID, sessionTTL)
-			_ = h.saveSession(c.Request.Context(), session)
+			_ = h.cache.Expire(c.Request.Context(), h.sessionKey(session.UploadID), sessionTTL)
 			c.JSON(http.StatusOK, gin.H{
 				"upload_id":       session.UploadID,
 				"uploaded_chunks": session.UploadedChunks(),
@@ -106,7 +148,11 @@ func (h *ChunkUploadHandler) InitChunkUpload(c *gin.Context) {
 		}
 	}
 
-	id, _ := randHex(16)
+	id, err := randHex(16)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to generate upload ID"})
+		return
+	}
 	uploadID := id + fmt.Sprintf("%d", time.Now().UnixNano())
 	session := &ChunkUploadSession{
 		UploadID:     uploadID,
@@ -141,6 +187,7 @@ func (h *ChunkUploadHandler) UploadChunk(c *gin.Context) {
 		return
 	}
 
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxVideoSize+(1<<20))
 	var req UploadChunkRequest
 	if err := c.ShouldBind(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
@@ -179,6 +226,12 @@ func (h *ChunkUploadHandler) UploadChunk(c *gin.Context) {
 		return
 	}
 
+	expectedSize := min(session.ChunkSize, session.FileSize-int64(req.ChunkIndex)*session.ChunkSize)
+	if f.Size != expectedSize {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid chunk size"})
+		return
+	}
+
 	chunkFile, err := f.Open()
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to read chunk"})
@@ -210,21 +263,21 @@ func (h *ChunkUploadHandler) UploadChunk(c *gin.Context) {
 		return
 	}
 
-	dst, err := os.Create(chunkPath)
+	dst, err := os.CreateTemp(tmpDir, "chunk-*")
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to save chunk"})
 		return
 	}
-	defer dst.Close()
+	defer os.Remove(dst.Name())
 
-	if _, err := io.Copy(dst, chunkFile); err != nil {
+	_, copyErr := io.Copy(dst, chunkFile)
+	closeErr := dst.Close()
+	if copyErr != nil || closeErr != nil || os.Rename(dst.Name(), chunkPath) != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to save chunk"})
 		return
 	}
-
-	// 分片写入成功后才标记已上传，会话更新失败时，客户端仍可重试该分片。
-	session.UploadedBits[req.ChunkIndex] = true
-	if err := h.saveSession(c.Request.Context(), session); err != nil {
+	// 文件完整写入后再标记进度。Redis 更新失败时，客户端可重试。
+	if err := h.markChunkUploaded(c.Request.Context(), session.UploadID, req.ChunkIndex); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to update session"})
 		return
 	}
@@ -336,29 +389,36 @@ func (h *ChunkUploadHandler) CompleteChunkUpload(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create final file"})
 		return
 	}
-	defer finalFile.Close()
+	merged := false
+	defer func() {
+		_ = finalFile.Close()
+		if !merged {
+			_ = os.Remove(finalPath)
+		}
+	}()
 
 	tmpDir := filepath.Join(".run", "uploads", "tmp", req.UploadID)
-	// 按分片编号拼接原始内容。若本地文件缺失或读取失败，则删除未完成的输出文件。
+	// 逐个核对磁盘分片的大小，防止旧会话中的错误文件进入成品。
 	for i := 0; i < session.TotalChunks; i++ {
 		chunkPath := filepath.Join(tmpDir, fmt.Sprintf("%d", i))
 		cf, err := os.Open(chunkPath)
 		if err != nil {
-			finalFile.Close()
-			os.Remove(finalPath)
 			c.JSON(http.StatusInternalServerError, gin.H{"error": fmt.Sprintf("chunk %d missing", i)})
 			return
 		}
-		_, err = io.Copy(finalFile, cf)
-		cf.Close()
-		if err != nil {
-			finalFile.Close()
-			os.Remove(finalPath)
+		expectedSize := min(session.ChunkSize, session.FileSize-int64(i)*session.ChunkSize)
+		size, err := io.Copy(finalFile, io.LimitReader(cf, expectedSize+1))
+		_ = cf.Close()
+		if err != nil || size != expectedSize {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to merge chunks"})
 			return
 		}
 	}
-	finalFile.Close()
+	if err := finalFile.Close(); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to close final file"})
+		return
+	}
+	merged = true
 
 	// 合并成功后清理临时分片。
 	_ = os.RemoveAll(tmpDir)

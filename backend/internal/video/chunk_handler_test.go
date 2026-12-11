@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 
 	rediscache "github.com/mrussss/GoFeed/backend/internal/infra/redis"
@@ -198,9 +199,19 @@ func TestFullChunkUploadFlow(t *testing.T) {
 
 	uploadID := initUpload(t, h, "test.mp4", int64(totalChunks*chunkSize), int64(chunkSize), totalChunks, fileHash)
 
-	for i := 0; i < totalChunks; i++ {
-		uploadChunk(t, h, uploadID, i, chunkHashes[i], chunks[i])
+	// 前端同时上传三个分片。会话中的进度必须合并后才能完成上传。
+	start := make(chan struct{})
+	var workers sync.WaitGroup
+	for i := range totalChunks {
+		workers.Add(1)
+		go func() {
+			defer workers.Done()
+			<-start
+			uploadChunk(t, h, uploadID, i, chunkHashes[i], chunks[i])
+		}()
 	}
+	close(start)
+	workers.Wait()
 
 	c, rec := newJSONContext(t, "/video/chunk/complete", CompleteChunkUploadRequest{UploadID: uploadID})
 	h.CompleteChunkUpload(c)

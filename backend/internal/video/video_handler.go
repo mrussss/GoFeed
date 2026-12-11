@@ -34,7 +34,7 @@ func (vh *VideoHandler) PublishVideo(c *gin.Context) {
 		return
 	}
 
-	authorId, err := jwt.GetAccountID(c)
+	authorID, err := jwt.GetAccountID(c)
 	if err != nil {
 		apierror.Write(c, apierror.ClassifyHTTPStatus(err), err)
 		return
@@ -45,7 +45,7 @@ func (vh *VideoHandler) PublishVideo(c *gin.Context) {
 		return
 	}
 	video := &Video{
-		AuthorID:    authorId,
+		AuthorID:    authorID,
 		Username:    username,
 		Title:       req.Title,
 		Description: req.Description,
@@ -60,20 +60,20 @@ func (vh *VideoHandler) PublishVideo(c *gin.Context) {
 }
 
 func (vh *VideoHandler) UploadVideo(c *gin.Context) {
-	authorId, err := jwt.GetAccountID(c)
+	authorID, err := jwt.GetAccountID(c)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
 
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxVideoSize+(1<<20))
 	f, err := c.FormFile("file")
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "missing file"})
 		return
 	}
 
-	const maxSize = 200 << 20
-	if f.Size <= 0 || f.Size > maxSize {
+	if f.Size <= 0 || f.Size > maxVideoSize {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid file size"})
 		return
 	}
@@ -85,7 +85,7 @@ func (vh *VideoHandler) UploadVideo(c *gin.Context) {
 	}
 
 	date := time.Now().Format("20060102")
-	relDir := filepath.Join("videos", fmt.Sprintf("%d", authorId), date)
+	relDir := filepath.Join("videos", fmt.Sprintf("%d", authorID), date)
 	root := filepath.Join(".run", "uploads")
 	absDir := filepath.Join(root, relDir)
 	if err := os.MkdirAll(absDir, 0o755); err != nil {
@@ -106,7 +106,7 @@ func (vh *VideoHandler) UploadVideo(c *gin.Context) {
 		return
 	}
 
-	urlPath := path.Join("/static", "videos", fmt.Sprintf("%d", authorId), date, filename)
+	urlPath := path.Join("/static", "videos", fmt.Sprintf("%d", authorID), date, filename)
 
 	c.JSON(http.StatusOK, gin.H{
 		"url":      buildAbsoluteURL(c, urlPath),
@@ -115,19 +115,20 @@ func (vh *VideoHandler) UploadVideo(c *gin.Context) {
 }
 
 func (vh *VideoHandler) UploadCover(c *gin.Context) {
-	authorId, err := jwt.GetAccountID(c)
+	authorID, err := jwt.GetAccountID(c)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
 
+	const maxSize = 10 << 20
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxSize+(1<<20))
 	f, err := c.FormFile("file")
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "missing file"})
 		return
 	}
 
-	const maxSize = 10 << 20
 	if f.Size <= 0 || f.Size > maxSize {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid file size"})
 		return
@@ -142,7 +143,7 @@ func (vh *VideoHandler) UploadCover(c *gin.Context) {
 	}
 
 	date := time.Now().Format("20060102")
-	relDir := filepath.Join("covers", fmt.Sprintf("%d", authorId), date)
+	relDir := filepath.Join("covers", fmt.Sprintf("%d", authorID), date)
 	root := filepath.Join(".run", "uploads")
 	absDir := filepath.Join(root, relDir)
 	if err := os.MkdirAll(absDir, 0o755); err != nil {
@@ -163,7 +164,7 @@ func (vh *VideoHandler) UploadCover(c *gin.Context) {
 		return
 	}
 
-	urlPath := path.Join("/static", "covers", fmt.Sprintf("%d", authorId), date, filename)
+	urlPath := path.Join("/static", "covers", fmt.Sprintf("%d", authorID), date, filename)
 
 	c.JSON(http.StatusOK, gin.H{
 		"url":       buildAbsoluteURL(c, urlPath),
@@ -196,12 +197,12 @@ func (vh *VideoHandler) DeleteVideo(c *gin.Context) {
 		c.JSON(400, gin.H{"error": err.Error()})
 		return
 	}
-	authorId, err := jwt.GetAccountID(c)
+	authorID, err := jwt.GetAccountID(c)
 	if err != nil {
 		apierror.Write(c, apierror.ClassifyHTTPStatus(err), err)
 		return
 	}
-	if err := vh.service.Delete(c.Request.Context(), req.ID, authorId); err != nil {
+	if err := vh.service.Delete(c.Request.Context(), req.ID, authorID); err != nil {
 		apierror.Write(c, apierror.ClassifyHTTPStatus(err), err)
 		return
 	}

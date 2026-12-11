@@ -22,6 +22,21 @@ func (c *Client) SetBytes(ctx context.Context, key string, value []byte, ttl tim
 	return c.rdb.Set(ctx, key, value, ttl).Err()
 }
 
+var compareAndSwapBytes = redis.NewScript(`
+if redis.call("GET", KEYS[1]) ~= ARGV[1] then
+  return 0
+end
+redis.call("SET", KEYS[1], ARGV[2], "PX", ARGV[3])
+return 1
+`)
+
+func (c *Client) CompareAndSwapBytes(ctx context.Context, key string, previous, next []byte, ttl time.Duration) (bool, error) {
+	if c == nil || c.rdb == nil {
+		return false, errors.New("redis client not initialized")
+	}
+	return compareAndSwapBytes.Run(ctx, c.rdb, []string{key}, previous, next, ttl.Milliseconds()).Bool()
+}
+
 func (c *Client) Del(ctx context.Context, keys ...string) error {
 	if c == nil || c.rdb == nil {
 		return errors.New("redis client not initialized")

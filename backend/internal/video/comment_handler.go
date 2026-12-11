@@ -30,12 +30,12 @@ func (h *CommentHandler) PublishComment(c *gin.Context) {
 		c.JSON(400, gin.H{"error": "video_id is required"})
 		return
 	}
-	authorId, err := jwt.GetAccountID(c)
+	authorID, err := jwt.GetAccountID(c)
 	if err != nil {
 		apierror.Write(c, apierror.ClassifyHTTPStatus(err), err)
 		return
 	}
-	user, err := h.accountService.FindByID(c.Request.Context(), authorId)
+	user, err := h.accountService.FindByID(c.Request.Context(), authorID)
 	if err != nil {
 		apierror.Write(c, apierror.ClassifyHTTPStatus(err), err)
 		return
@@ -43,7 +43,7 @@ func (h *CommentHandler) PublishComment(c *gin.Context) {
 	comment := &Comment{
 		Username: user.Username,
 		VideoID:  req.VideoID,
-		AuthorID: authorId,
+		AuthorID: authorID,
 		Content:  req.Content,
 	}
 	if err := h.service.Publish(c.Request.Context(), comment); err != nil {
