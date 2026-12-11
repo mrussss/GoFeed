@@ -3,6 +3,7 @@ package social
 import (
 	"context"
 	"errors"
+
 	"github.com/mrussss/GoFeed/backend/internal/account"
 
 	mysql "github.com/go-sql-driver/mysql"

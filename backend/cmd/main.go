@@ -3,14 +3,6 @@ package main
 import (
 	"context"
 	"errors"
-	"github.com/mrussss/GoFeed/backend/internal/auth"
-	"github.com/mrussss/GoFeed/backend/internal/config"
-	"github.com/mrussss/GoFeed/backend/internal/db"
-	apphttp "github.com/mrussss/GoFeed/backend/internal/http"
-	"github.com/mrussss/GoFeed/backend/internal/infra/kafka"
-	rediscache "github.com/mrussss/GoFeed/backend/internal/infra/redis"
-	"github.com/mrussss/GoFeed/backend/internal/notification"
-	"github.com/mrussss/GoFeed/backend/internal/observability"
 	"fmt"
 	"log"
 	"net"
@@ -20,6 +12,15 @@ import (
 	"strconv"
 	"syscall"
 	"time"
+
+	"github.com/mrussss/GoFeed/backend/internal/auth"
+	"github.com/mrussss/GoFeed/backend/internal/config"
+	"github.com/mrussss/GoFeed/backend/internal/db"
+	apphttp "github.com/mrussss/GoFeed/backend/internal/http"
+	"github.com/mrussss/GoFeed/backend/internal/infra/kafka"
+	rediscache "github.com/mrussss/GoFeed/backend/internal/infra/redis"
+	"github.com/mrussss/GoFeed/backend/internal/notification"
+	"github.com/mrussss/GoFeed/backend/internal/observability"
 
 	"gorm.io/gorm"
 )

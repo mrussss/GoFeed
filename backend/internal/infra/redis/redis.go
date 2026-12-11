@@ -5,12 +5,13 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
-	"github.com/mrussss/GoFeed/backend/internal/config"
 	"fmt"
 	"net"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/mrussss/GoFeed/backend/internal/config"
 
 	redis "github.com/redis/go-redis/v9"
 )

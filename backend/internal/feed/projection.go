@@ -13,6 +13,7 @@ import (
 	rediscache "github.com/mrussss/GoFeed/backend/internal/infra/redis"
 	"github.com/mrussss/GoFeed/backend/internal/social"
 	"github.com/mrussss/GoFeed/backend/internal/video"
+
 	"github.com/twmb/franz-go/pkg/kgo"
 	"gorm.io/gorm"
 )

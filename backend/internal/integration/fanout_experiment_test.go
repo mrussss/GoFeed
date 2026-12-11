@@ -2,7 +2,6 @@ package integration_test
 
 import (
 	"context"
-	"github.com/mrussss/GoFeed/backend/internal/feed"
 	"fmt"
 	"math/rand"
 	"os"
@@ -12,6 +11,7 @@ import (
 	"time"
 
 	"github.com/mrussss/GoFeed/backend/internal/config"
+	"github.com/mrussss/GoFeed/backend/internal/feed"
 	"github.com/mrussss/GoFeed/backend/internal/feedindex"
 	"github.com/mrussss/GoFeed/backend/internal/social"
 	"github.com/mrussss/GoFeed/backend/internal/video"

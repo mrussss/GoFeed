@@ -2,10 +2,12 @@ package feed
 
 import (
 	"context"
+	"time"
+
 	"github.com/mrussss/GoFeed/backend/internal/feedindex"
 	"github.com/mrussss/GoFeed/backend/internal/video"
+
 	"github.com/redis/go-redis/v9"
-	"time"
 )
 
 func (f *FeedService) ListLatest(ctx context.Context, limit int, cursor *TimeCursor, viewerAccountID uint) (ListLatestResponse, error) {
@@ -25,7 +27,7 @@ func (f *FeedService) latestCandidates(ctx context.Context, count int, cursor *T
 	var before string
 	if cursor != nil {
 		var err error
-		before, err = FollowingMember(cursor.Time.UnixMilli(), cursor.ID)
+		before, err = feedindex.FollowingMember(cursor.Time.UnixMilli(), cursor.ID)
 		if err != nil {
 			return nil, err
 		}
@@ -46,7 +48,7 @@ func (f *FeedService) latestCandidates(ctx context.Context, count int, cursor *T
 			}
 			entries := make([]redis.Z, 0, len(videos))
 			for _, video := range videos {
-				if member, err := FollowingMember(video.CreateTime.UnixMilli(), video.ID); err == nil {
+				if member, err := feedindex.FollowingMember(video.CreateTime.UnixMilli(), video.ID); err == nil {
 					entries = append(entries, redis.Z{Score: 0, Member: member})
 				}
 			}
@@ -77,7 +79,7 @@ func (f *FeedService) latestCandidates(ctx context.Context, count int, cursor *T
 	ids := make([]uint, len(members))
 	timestamps := make([]int64, len(members))
 	for i, member := range members {
-		at, id, err := ParseFollowingMember(member)
+		at, id, err := feedindex.ParseFollowingMember(member)
 		if err != nil {
 			return f.latestFromMySQL(ctx, count, cursor)
 		}

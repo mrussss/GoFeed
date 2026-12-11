@@ -5,6 +5,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/mrussss/GoFeed/backend/internal/feedindex"
 	"github.com/mrussss/GoFeed/backend/internal/video"
 )
 
@@ -41,7 +42,7 @@ func mergeFollowingCandidates(sources [][]string, count int) []TimeCursor {
 			queue[0] = queue[0][1:]
 			heap.Fix(&queue, 0)
 		}
-		at, id, err := ParseFollowingMember(head)
+		at, id, err := feedindex.ParseFollowingMember(head)
 		if _, duplicate := seen[id]; err == nil && !duplicate {
 			seen[id] = struct{}{}
 			out = append(out, TimeCursor{Time: time.UnixMilli(at).UTC(), ID: id})

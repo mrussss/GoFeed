@@ -3,11 +3,12 @@ package like
 import (
 	"encoding/json"
 	"errors"
+	"io"
+	"net/http"
+
 	"github.com/mrussss/GoFeed/backend/internal/apierror"
 	"github.com/mrussss/GoFeed/backend/internal/middleware/jwt"
 	"github.com/mrussss/GoFeed/backend/internal/video"
-	"io"
-	"net/http"
 
 	"github.com/gin-gonic/gin"
 )

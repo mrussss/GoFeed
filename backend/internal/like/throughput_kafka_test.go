@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/mrussss/GoFeed/backend/internal/like"
 	"fmt"
 	"math/rand"
 	"os"
@@ -16,6 +15,7 @@ import (
 
 	"github.com/mrussss/GoFeed/backend/internal/infra/kafka"
 	rediscache "github.com/mrussss/GoFeed/backend/internal/infra/redis"
+	"github.com/mrussss/GoFeed/backend/internal/like"
 
 	goredis "github.com/redis/go-redis/v9"
 	"github.com/twmb/franz-go/pkg/kerr"

@@ -2,10 +2,11 @@ package social
 
 import (
 	"errors"
+	"net/http"
+
 	"github.com/mrussss/GoFeed/backend/internal/account"
 	"github.com/mrussss/GoFeed/backend/internal/apierror"
 	"github.com/mrussss/GoFeed/backend/internal/middleware/jwt"
-	"net/http"
 
 	"github.com/gin-gonic/gin"
 )

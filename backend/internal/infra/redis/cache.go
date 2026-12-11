@@ -3,8 +3,9 @@ package redis
 import (
 	"context"
 	"errors"
-	redis "github.com/redis/go-redis/v9"
 	"time"
+
+	redis "github.com/redis/go-redis/v9"
 )
 
 func (c *Client) GetBytes(ctx context.Context, key string) ([]byte, error) {

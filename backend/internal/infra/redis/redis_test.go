@@ -2,11 +2,12 @@ package redis
 
 import (
 	"context"
-	"github.com/mrussss/GoFeed/backend/internal/config"
 	"net"
 	"strconv"
 	"testing"
 	"time"
+
+	"github.com/mrussss/GoFeed/backend/internal/config"
 
 	miniredis "github.com/alicebob/miniredis/v2"
 	"github.com/alicebob/miniredis/v2/server"

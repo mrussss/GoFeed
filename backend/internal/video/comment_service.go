@@ -3,11 +3,12 @@ package video
 import (
 	"context"
 	"errors"
-	"github.com/mrussss/GoFeed/backend/internal/apierror"
-	rediscache "github.com/mrussss/GoFeed/backend/internal/infra/redis"
 	"log"
 	"regexp"
 	"strings"
+
+	"github.com/mrussss/GoFeed/backend/internal/apierror"
+	rediscache "github.com/mrussss/GoFeed/backend/internal/infra/redis"
 
 	"gorm.io/gorm"
 )

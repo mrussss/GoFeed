@@ -3,11 +3,12 @@ package social
 import (
 	"context"
 	"errors"
+	"log"
+	"time"
+
 	"github.com/mrussss/GoFeed/backend/internal/account"
 	"github.com/mrussss/GoFeed/backend/internal/feedindex"
 	rediscache "github.com/mrussss/GoFeed/backend/internal/infra/redis"
-	"log"
-	"time"
 )
 
 type FollowPublisher interface {

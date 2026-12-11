@@ -1,30 +1,29 @@
 package like_test
 
 import (
-	"github.com/mrussss/GoFeed/backend/internal/db"
-	rediscache "github.com/mrussss/GoFeed/backend/internal/infra/redis"
-
 	"context"
 	"encoding/json"
-	"github.com/mrussss/GoFeed/backend/internal/like"
 	"fmt"
-	"github.com/alicebob/miniredis/v2"
-	goredis "github.com/redis/go-redis/v9"
-	"gorm.io/driver/mysql"
-	"gorm.io/gorm/logger"
 	"os"
 	"slices"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/mrussss/GoFeed/backend/internal/db"
 	"github.com/mrussss/GoFeed/backend/internal/infra/kafka"
+	rediscache "github.com/mrussss/GoFeed/backend/internal/infra/redis"
+	"github.com/mrussss/GoFeed/backend/internal/like"
 	"github.com/mrussss/GoFeed/backend/internal/video"
 
+	"github.com/alicebob/miniredis/v2"
+	goredis "github.com/redis/go-redis/v9"
 	"github.com/twmb/franz-go/pkg/kerr"
 	"github.com/twmb/franz-go/pkg/kgo"
 	"github.com/twmb/franz-go/pkg/kmsg"
+	"gorm.io/driver/mysql"
 	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
 )
 
 // TestKafkaLikeConsumersIndependentCommitAndReplay 验证真实消费者。

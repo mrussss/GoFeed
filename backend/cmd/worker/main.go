@@ -3,6 +3,14 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
+	"log"
+	"os"
+	"os/signal"
+	"sync"
+	"syscall"
+	"time"
+
 	"github.com/mrussss/GoFeed/backend/internal/config"
 	"github.com/mrussss/GoFeed/backend/internal/db"
 	"github.com/mrussss/GoFeed/backend/internal/feed"
@@ -11,13 +19,6 @@ import (
 	"github.com/mrussss/GoFeed/backend/internal/like"
 	"github.com/mrussss/GoFeed/backend/internal/observability"
 	"github.com/mrussss/GoFeed/backend/internal/video"
-	"fmt"
-	"log"
-	"os"
-	"os/signal"
-	"sync"
-	"syscall"
-	"time"
 
 	"gorm.io/gorm"
 )

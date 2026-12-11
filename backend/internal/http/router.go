@@ -2,6 +2,9 @@ package http
 
 import (
 	"context"
+	"log"
+	"time"
+
 	"github.com/mrussss/GoFeed/backend/internal/account"
 	"github.com/mrussss/GoFeed/backend/internal/apierror"
 	"github.com/mrussss/GoFeed/backend/internal/config"
@@ -15,8 +18,6 @@ import (
 	"github.com/mrussss/GoFeed/backend/internal/notification"
 	"github.com/mrussss/GoFeed/backend/internal/social"
 	"github.com/mrussss/GoFeed/backend/internal/video"
-	"log"
-	"time"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"

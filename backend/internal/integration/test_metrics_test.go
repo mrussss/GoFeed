@@ -4,11 +4,11 @@ import (
 	"context"
 	"strconv"
 	"strings"
+	"sync/atomic"
+	"time"
 
 	goredis "github.com/redis/go-redis/v9"
 	"gorm.io/gorm/logger"
-	"sync/atomic"
-	"time"
 )
 
 type sqlCounter struct {

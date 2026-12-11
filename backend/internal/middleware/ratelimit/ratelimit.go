@@ -1,13 +1,14 @@
 package ratelimit
 
 import (
-	rediscache "github.com/mrussss/GoFeed/backend/internal/infra/redis"
-	jwt "github.com/mrussss/GoFeed/backend/internal/middleware/jwt"
 	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
+
+	rediscache "github.com/mrussss/GoFeed/backend/internal/infra/redis"
+	jwt "github.com/mrussss/GoFeed/backend/internal/middleware/jwt"
 
 	"github.com/gin-gonic/gin"
 )

@@ -35,6 +35,8 @@ go.work.sum
 
 # 本地环境变量文件
 .env
+*.log
+!/docs/perf-evidence/**/*.log
 
 # 编辑器和 IDE 配置
 .idea/

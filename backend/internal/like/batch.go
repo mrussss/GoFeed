@@ -4,11 +4,12 @@ import (
 	"cmp"
 	"context"
 	"database/sql"
-	"github.com/mrussss/GoFeed/backend/internal/video"
 	"log"
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/mrussss/GoFeed/backend/internal/video"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -197,21 +198,20 @@ func applyKafkaLikeTargets(tx *gorm.DB, targets map[likeRelation]bool, videoIDs 
 	return changed, nil
 }
 
-func updateLikeCountsIndividually(tx *gorm.DB, changes []likeCountDelta) error {
-	for _, change := range changes {
-		if err := tx.Model(&video.Video{}).Where("id = ?", change.id).
-			UpdateColumn("likes_count", gorm.Expr("likes_count + ?", change.delta)).Error; err != nil {
-			return err
-		}
-	}
-	return nil
+func updateLikeCount(tx *gorm.DB, change likeCountDelta) error {
+	return tx.Model(&video.Video{}).Where("id = ?", change.id).
+		UpdateColumn("likes_count", gorm.Expr("likes_count + ?", change.delta)).Error
 }
 
 func updateLikeCountsAdaptively(tx *gorm.DB, changes []likeCountDelta) error {
-	if len(changes) <= 1 {
-		return updateLikeCountsIndividually(tx, changes)
+	switch len(changes) {
+	case 0:
+		return nil
+	case 1:
+		return updateLikeCount(tx, changes[0])
+	default:
+		return updateLikeCountsMerged(tx, changes)
 	}
-	return updateLikeCountsMerged(tx, changes)
 }
 
 // updateLikeCountsMerged 用一条语句应用各视频的计数增量。

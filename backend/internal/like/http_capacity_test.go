@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"github.com/mrussss/GoFeed/backend/internal/like"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -21,6 +20,7 @@ import (
 	apphttp "github.com/mrussss/GoFeed/backend/internal/http"
 	"github.com/mrussss/GoFeed/backend/internal/infra/kafka"
 	rediscache "github.com/mrussss/GoFeed/backend/internal/infra/redis"
+	"github.com/mrussss/GoFeed/backend/internal/like"
 	"github.com/mrussss/GoFeed/backend/internal/notification"
 
 	"github.com/gin-gonic/gin"

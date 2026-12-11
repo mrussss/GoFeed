@@ -16,10 +16,11 @@ import (
 )
 
 const (
-	LikeCommands  = "gofeed.like.commands"
-	VideoEvents   = "gofeed.video.events"
-	Notifications = "gofeed.notifications"
-	Partitions    = 4
+	LikeCommands   = "gofeed.like.commands"
+	VideoEvents    = "gofeed.video.events"
+	Notifications  = "gofeed.notifications"
+	Partitions     = 4
+	produceTimeout = 3 * time.Second
 )
 
 type Producer struct{ client *kgo.Client }
@@ -35,7 +36,7 @@ func NewProducer(brokers []string) (*Producer, error) {
 	}
 	client, err := kgo.NewClient(kgo.SeedBrokers(brokers...), kgo.RequiredAcks(kgo.AllISRAcks()),
 		kgo.RecordPartitioner(kgo.ManualPartitioner()), kgo.ProducerLinger(time.Millisecond),
-		kgo.RecordDeliveryTimeout(3*time.Second), kgo.MaxBufferedRecords(4096))
+		kgo.RecordDeliveryTimeout(produceTimeout), kgo.MaxBufferedRecords(4096))
 	if err != nil {
 		return nil, err
 	}
@@ -71,7 +72,7 @@ func (p *Producer) publish(ctx context.Context, topic string, partition int32, k
 	if err != nil {
 		return err
 	}
-	deadline, cancel := context.WithTimeout(ctx, 3*time.Second)
+	deadline, cancel := context.WithTimeout(ctx, produceTimeout)
 	defer cancel()
 
 	ack := make(chan error, 1)

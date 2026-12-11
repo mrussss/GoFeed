@@ -3,11 +3,12 @@ package feed
 import (
 	"context"
 	"encoding/json"
-	"github.com/mrussss/GoFeed/backend/internal/video"
 	"fmt"
 	"log"
 	"slices"
 	"time"
+
+	"github.com/mrussss/GoFeed/backend/internal/video"
 )
 
 const (

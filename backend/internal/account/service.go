@@ -3,12 +3,12 @@ package account
 import (
 	"context"
 	"errors"
-	"github.com/mrussss/GoFeed/backend/internal/auth"
 	"log"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/mrussss/GoFeed/backend/internal/auth"
 	rediscache "github.com/mrussss/GoFeed/backend/internal/infra/redis"
 
 	"github.com/go-sql-driver/mysql"

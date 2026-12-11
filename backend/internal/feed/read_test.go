@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/mrussss/GoFeed/backend/internal/like"
 	"fmt"
 	"net"
 	"net/http"
@@ -20,6 +19,7 @@ import (
 
 	"github.com/mrussss/GoFeed/backend/internal/feedindex"
 	rediscache "github.com/mrussss/GoFeed/backend/internal/infra/redis"
+	"github.com/mrussss/GoFeed/backend/internal/like"
 	"github.com/mrussss/GoFeed/backend/internal/social"
 	"github.com/mrussss/GoFeed/backend/internal/video"
 
@@ -45,11 +45,11 @@ func TestFollowingMemberLexPage(t *testing.T) {
 	now := int64(1_794_012_300_123)
 	member := func(at int64, id uint) string {
 		t.Helper()
-		value, err := FollowingMember(at, id)
+		value, err := feedindex.FollowingMember(at, id)
 		if err != nil {
 			t.Fatal(err)
 		}
-		decodedAt, decodedID, err := ParseFollowingMember(value)
+		decodedAt, decodedID, err := feedindex.ParseFollowingMember(value)
 		if err != nil || decodedAt != at || decodedID != id {
 			t.Fatalf("decode %q = (%d, %d, %v)", value, decodedAt, decodedID, err)
 		}
@@ -57,7 +57,7 @@ func TestFollowingMemberLexPage(t *testing.T) {
 	}
 	newer, ten, nine, older := member(now+1, 1), member(now, 10), member(now, 9), member(now-1, ^uint(0))
 	for _, invalid := range []string{"", strings.Replace(ten, ":", "-", 1), member(now, 1)[:14] + strings.Repeat("0", 20), ten[:14] + strings.Repeat("9", 20)} {
-		if _, _, err := ParseFollowingMember(invalid); err == nil {
+		if _, _, err := feedindex.ParseFollowingMember(invalid); err == nil {
 			t.Fatalf("accepted invalid member %q", invalid)
 		}
 	}
@@ -138,7 +138,7 @@ func readTestMySQL(t *testing.T) *gorm.DB {
 
 func timelineZ(t *testing.T, at time.Time, id uint) goredis.Z {
 	t.Helper()
-	member, err := FollowingMember(at.UnixMilli(), id)
+	member, err := feedindex.FollowingMember(at.UnixMilli(), id)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -363,7 +363,7 @@ func TestFollowingHybridMySQL(t *testing.T) {
 		add := func(key string, at time.Time, ids ...uint) {
 			t.Helper()
 			for _, id := range ids {
-				member, err := FollowingMember(at.UnixMilli(), id)
+				member, err := feedindex.FollowingMember(at.UnixMilli(), id)
 				if err != nil {
 					t.Fatal(err)
 				}

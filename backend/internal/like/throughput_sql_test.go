@@ -3,7 +3,6 @@ package like_test
 import (
 	"context"
 	"database/sql"
-	"github.com/mrussss/GoFeed/backend/internal/like"
 	"fmt"
 	"math"
 	"os"
@@ -13,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mrussss/GoFeed/backend/internal/like"
 	"github.com/mrussss/GoFeed/backend/internal/video"
 
 	mysqlDriver "github.com/go-sql-driver/mysql"

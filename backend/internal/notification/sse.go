@@ -3,13 +3,13 @@ package notification
 import (
 	"encoding/json"
 	"errors"
-	"github.com/mrussss/GoFeed/backend/internal/apierror"
 	"fmt"
 	"io"
 	"net/http"
 	"sync"
 	"time"
 
+	"github.com/mrussss/GoFeed/backend/internal/apierror"
 	"github.com/mrussss/GoFeed/backend/internal/auth"
 
 	"github.com/gin-gonic/gin"

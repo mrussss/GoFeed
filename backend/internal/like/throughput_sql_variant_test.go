@@ -2,7 +2,6 @@ package like_test
 
 import (
 	"context"
-	"github.com/mrussss/GoFeed/backend/internal/like"
 	"fmt"
 	"os"
 	"reflect"
@@ -11,6 +10,7 @@ import (
 	"time"
 
 	rediscache "github.com/mrussss/GoFeed/backend/internal/infra/redis"
+	"github.com/mrussss/GoFeed/backend/internal/like"
 	"github.com/mrussss/GoFeed/backend/internal/video"
 
 	goredis "github.com/redis/go-redis/v9"

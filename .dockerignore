@@ -1,4 +1,10 @@
 .git
+**/.env
+.env
+data
+docs
+test
+tools
 **/node_modules
 **/dist
 **/.run

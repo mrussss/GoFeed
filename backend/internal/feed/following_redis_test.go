@@ -29,7 +29,7 @@ func TestFollowingRefillPrecedesLowerCandidates(t *testing.T) {
 			if author == 1 {
 				id += 100
 			}
-			member, _ := FollowingMember(at.UnixMilli(), id)
+			member, _ := feedindex.FollowingMember(at.UnixMilli(), id)
 			entries = append(entries, rediscache.IndexedVideo{ID: id, Member: member})
 			f.localcache.Set(f.videoEntityKey(id), video.Video{ID: id, AuthorID: author, CreateTime: at}, videoLocalTTL)
 		}
@@ -55,7 +55,7 @@ func TestFollowingRefillPrecedesLowerCandidates(t *testing.T) {
 	if len(ids) != 20 || !slices.Equal(ids, want) {
 		t.Fatalf("page IDs = %v, want %v", ids, want)
 	}
-	before, _ := FollowingMember(at.UnixMilli(), 109)
+	before, _ := feedindex.FollowingMember(at.UnixMilli(), 109)
 	next, usable, err := f.readFeedCandidates(ctx, authors, slices.Clone(sources), before, 3, 0)
 	if err != nil || !usable || len(next) != 3 || next[0].ID != 108 || next[2].ID != 106 {
 		t.Fatalf("strict cursor: %v, usable=%v error=%v", next, usable, err)

@@ -3,11 +3,12 @@ package feed
 import (
 	"context"
 	"errors"
-	"github.com/mrussss/GoFeed/backend/internal/feedindex"
-	"github.com/mrussss/GoFeed/backend/internal/video"
 	"fmt"
 	"math"
 	"time"
+
+	"github.com/mrussss/GoFeed/backend/internal/feedindex"
+	"github.com/mrussss/GoFeed/backend/internal/video"
 )
 
 func (f *FeedService) ListLikesCount(ctx context.Context, limit int, cursor *LikesCountCursor, viewerAccountID uint) (ListLikesCountResponse, error) {

@@ -2,10 +2,12 @@ package feed
 
 import (
 	"errors"
-	"github.com/mrussss/GoFeed/backend/internal/apierror"
-	"github.com/mrussss/GoFeed/backend/internal/middleware/jwt"
 	"net/http"
 	"time"
+
+	"github.com/mrussss/GoFeed/backend/internal/apierror"
+	"github.com/mrussss/GoFeed/backend/internal/feedindex"
+	"github.com/mrussss/GoFeed/backend/internal/middleware/jwt"
 
 	"github.com/gin-gonic/gin"
 )
@@ -128,7 +130,7 @@ func parseTimeCursor(latestTime *int64, idBefore *uint) (*TimeCursor, error) {
 	if latestTime == nil || idBefore == nil {
 		return nil, errors.New("latest_time and id_before must be provided together")
 	}
-	if *idBefore == 0 || *latestTime < 0 || *latestTime > maxFollowingTimestamp {
+	if *idBefore == 0 || *latestTime < 0 || *latestTime > feedindex.MaxTimestamp {
 		return nil, errors.New("invalid cursor timestamp or ID")
 	}
 	return &TimeCursor{Time: time.UnixMilli(*latestTime).UTC(), ID: *idBefore}, nil

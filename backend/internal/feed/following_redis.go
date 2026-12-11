@@ -26,7 +26,7 @@ func (f *FeedService) followingRedisFirst(ctx context.Context, count int, cursor
 	var before string
 	if cursor != nil {
 		var err error
-		before, err = FollowingMember(cursor.Time.UnixMilli(), cursor.ID)
+		before, err = feedindex.FollowingMember(cursor.Time.UnixMilli(), cursor.ID)
 		if err != nil {
 			return nil, err
 		}
@@ -125,7 +125,7 @@ func (f *FeedService) readFeedCandidates(ctx context.Context, authors map[uint]s
 		pending[i] = i
 	}
 	batchSize := initialSourceRead
-	minMember, _ := FollowingMember(since, 1)
+	minMember, _ := feedindex.FollowingMember(since, 1)
 	buffers := make([][]string, len(sources))
 	for round := 0; ; round++ {
 		cacheCtx, cancel := context.WithTimeout(ctx, 50*time.Millisecond)
@@ -183,7 +183,7 @@ func (f *FeedService) readFeedCandidates(ctx context.Context, authors map[uint]s
 		var boundary string
 		if len(page) >= count {
 			last := page[count-1]
-			boundary, _ = FollowingMember(last.CreateTime.UnixMilli(), last.ID)
+			boundary, _ = feedindex.FollowingMember(last.CreateTime.UnixMilli(), last.ID)
 		}
 		ranges = ranges[:0]
 		pending = pending[:0]
@@ -207,7 +207,7 @@ func (f *FeedService) readFeedCandidates(ctx context.Context, authors map[uint]s
 		}
 		proven := 0
 		for _, v := range page {
-			member, _ := FollowingMember(v.CreateTime.UnixMilli(), v.ID)
+			member, _ := feedindex.FollowingMember(v.CreateTime.UnixMilli(), v.ID)
 			if member < frontier {
 				break
 			}

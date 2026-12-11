@@ -1,6 +1,10 @@
 package db
 
 import (
+	"net"
+	"strconv"
+	"time"
+
 	"github.com/mrussss/GoFeed/backend/internal/account"
 	"github.com/mrussss/GoFeed/backend/internal/config"
 	"github.com/mrussss/GoFeed/backend/internal/like"
@@ -8,9 +12,6 @@ import (
 	"github.com/mrussss/GoFeed/backend/internal/notification"
 	"github.com/mrussss/GoFeed/backend/internal/social"
 	"github.com/mrussss/GoFeed/backend/internal/video"
-	"net"
-	"strconv"
-	"time"
 
 	"github.com/go-sql-driver/mysql"
 	gormmysql "gorm.io/driver/mysql"
