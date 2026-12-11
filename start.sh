@@ -86,7 +86,7 @@ cleanup() {
   fi
   if [ "$STOP_DOCKER" = "1" ] && [ "$COMPOSE_STARTED" = "1" ]; then
     echo "[start.sh] Stopping docker compose services"
-    $COMPOSE_CMD --project-directory "$ROOT_DIR" -f "$COMPOSE_FILE" stop mysql redis kafka kafka-topics >/dev/null 2>&1 || true
+    "${COMPOSE_CMD[@]}" --project-directory "$ROOT_DIR" -f "$COMPOSE_FILE" stop mysql redis kafka >/dev/null 2>&1 || true
   fi
 }
 trap cleanup EXIT
@@ -110,12 +110,12 @@ fi
 detect_compose() {
   if command -v docker >/dev/null 2>&1; then
     if docker compose version >/dev/null 2>&1; then
-      COMPOSE_CMD="docker compose"
+      COMPOSE_CMD=(docker compose)
       return 0
     fi
   fi
   if command -v docker-compose >/dev/null 2>&1; then
-    COMPOSE_CMD="docker-compose"
+    COMPOSE_CMD=(docker-compose)
     return 0
   fi
   return 1
@@ -126,8 +126,10 @@ start_dependencies() {
     echo "[start.sh] Docker Compose is required to start MySQL, Redis and Kafka"
     return 1
   fi
-  $COMPOSE_CMD --project-directory "$ROOT_DIR" -f "$COMPOSE_FILE" up -d --wait mysql redis kafka-topics
+  "${COMPOSE_CMD[@]}" --project-directory "$ROOT_DIR" -f "$COMPOSE_FILE" up -d --wait mysql redis kafka
   COMPOSE_STARTED=1
+  # Topic 初始化是一次性任务，直接检查退出码。
+  "${COMPOSE_CMD[@]}" --project-directory "$ROOT_DIR" -f "$COMPOSE_FILE" run --rm --no-deps kafka-topics
 }
 
 start_redis() {

@@ -82,7 +82,7 @@ bash start.sh
 
 ```bash
 docker compose up -d --wait mysql redis kafka
-docker compose run --rm kafka-topics
+docker compose run --rm --no-deps kafka-topics
 ```
 
 ```bash
