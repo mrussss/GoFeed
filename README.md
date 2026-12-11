@@ -13,7 +13,7 @@
   <a href="docs/experiments/README.md">📊 性能实验</a>
 </p>
 
-GoFeed 基于 [LeoninCS/feedsystem_video_go](https://github.com/LeoninCS/feedsystem_video_go) 二次开发，沿用短视频应用基础，重做了关注流分发与读取、点赞异步写入和相应的故障验证。 [来源与许可](#来源与许可)
+GoFeed 重做了关注流分发与读取、点赞异步写入和相应的故障验证。
 
 ## 🎯 项目亮点
 
@@ -39,8 +39,6 @@ GoFeed 基于 [LeoninCS/feedsystem_video_go](https://github.com/LeoninCS/feedsys
 <a name="快速启动"></a>
 
 ## 🚀 快速启动
-
-从旧版升级且已有 Redis 数据卷时，先核对索引迁移步骤。 [升级步骤](docs/engineering/upgrade.md)
 
 使用 Docker Compose 从仓库根目录启动整套服务。默认配置面向单机开发与演示，使用公开开发凭据，宿主机端口只绑定回环地址。可在 `.env` 中设置 `MYSQL_ROOT_PASSWORD`、`MYSQL_DATABASE`、`REDIS_PASSWORD`、`JWT_SECRET` 和 `KAFKA_HOST_PORT`。 [环境变量模板](.env.example)
 
@@ -171,9 +169,3 @@ flowchart LR
 ## ✅ 开发验证
 
 [CI](.github/workflows/ci.yml) 在 PR 以及推送到 `main`、`master` 时运行。后端检查 Go 格式并执行 `go vet ./...` 和 `go test -race -count=1 ./...`，前端执行 `npm ci` 和 `npm run build`。本地配置默认在 `localhost:6060`（API）和 `localhost:6061`（Worker）提供 pprof。
-
-<a name="来源与许可"></a>
-
-## 来源与许可
-
-原始代码来源见 [LeoninCS/feedsystem_video_go](https://github.com/LeoninCS/feedsystem_video_go)。已核对基线提交与上游主分支，未发现明确的仓库级许可证。项目保留上游来源说明，授权范围以权利人声明为准。
