@@ -84,4 +84,4 @@ bash docs/perf-evidence/like-throughput/run.sh combined K2
 python3 docs/perf-evidence/like-throughput/collect.py .run/like-throughput
 ```
 
-[MySQL 测量实现](../../backend/internal/video/like_throughput_sql_test.go) · [Kafka 调度与重放用例](../../backend/internal/video/like_throughput_kafka_test.go) · [综合对照](../../backend/internal/video/like_throughput_sql_variant_test.go)
+[MySQL 测量实现](https://github.com/mrussss/GoFeed/blob/30e6277d2fe2b875fc4347a095f913f8898ad7f1/backend/internal/video/like_throughput_sql_test.go) · [Kafka 调度与重放用例](https://github.com/mrussss/GoFeed/blob/30e6277d2fe2b875fc4347a095f913f8898ad7f1/backend/internal/video/like_throughput_kafka_test.go) · [综合对照](https://github.com/mrussss/GoFeed/blob/30e6277d2fe2b875fc4347a095f913f8898ad7f1/backend/internal/video/like_throughput_sql_variant_test.go)

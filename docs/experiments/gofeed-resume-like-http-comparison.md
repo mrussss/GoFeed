@@ -50,4 +50,4 @@ bash docs/perf-evidence/resume-experiments/like/run.sh smoke
 bash docs/perf-evidence/resume-experiments/like/run.sh full
 ```
 
-原始归档、汇总代码和独立核算命令见 [实验数据索引](../perf-evidence/resume-experiments/README.md)。[Go 实验入口](../../backend/internal/video/like_http_comparison_test.go)
+原始归档、汇总代码和独立核算命令见 [实验数据索引](../perf-evidence/resume-experiments/README.md)。[Go 实验入口](https://github.com/mrussss/GoFeed/blob/30e6277d2fe2b875fc4347a095f913f8898ad7f1/backend/internal/video/like_http_comparison_test.go)

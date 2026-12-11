@@ -11,11 +11,19 @@
 | 视频投递与重放 | 发布或删除与视频 Outbox 在同一个 MySQL 事务中提交。Relay 收到 Kafka 确认后更新 Outbox 状态。消费者完成 Redis 投影后提交 Offset。无效的点赞命令和视频事件由消费者发往对应的 DLQ。 | [视频事务](../../backend/internal/video/video_service.go) · [Relay](../../backend/internal/video/outbox.go) · [视频消费](../../backend/internal/feed/projection.go) |
 | 通知发送异常 | 评论和关注先提交业务数据，再尝试发布通知事件。API 进程消费通知 Topic，在落库后向订阅者发送 SSE。慢连接缓冲满时跳过实时推送，客户端可查询通知列表。通知 Topic 重投可能产生重复记录。排查时分别核对业务记录、发布日志和通知组 Lag。 | [评论服务](../../backend/internal/video/comment_service.go) · [关注服务](../../backend/internal/social/service.go) · [通知消费](../../backend/internal/notification/kafka.go) |
 
+## 🔐 会话与限流
+
+- 登录、注册、改密和常规业务限流在 Redis 故障时放行。改密独立限流为每 IP 每分钟 10 次，仍需提供旧密码。若面向外部流量部署，可在入口代理部署独立限流。
+- 登录失败统一返回 `401` 和凭据错误。改密在同一条 MySQL 更新中写入新密码并撤销数据库中的访问与刷新会话，随后尝试清理 Redis 会话。若 Redis 清理失败，已缓存的旧访问令牌仍受 JWT 的 15 分钟期限限制；刷新会校验 MySQL 会话。
+- 点赞写入只从 Redis 核对会话。Redis 不可用时返回 `503`，缓存未命中时返回 `401`，客户端可尝试刷新会话。普通鉴权路径可用 MySQL 回源。 [鉴权实现](../../backend/internal/middleware/jwt/jwt.go) · [限流实现](../../backend/internal/middleware/ratelimit/ratelimit.go)
+
 ## 🚦 Feed 回源与过载保护
 
 - 关注流的 Redis 查询按阶段使用 **50 ms** 超时。首次激活、游标早于活跃区间或 Hybrid 路径不足一页时，改读全部关注作者的 Redis 时间线。若完整路径仍遇到缺失索引、裁剪边界、Redis 错误或耗尽候选补拉次数，则回源 MySQL。缺失的作者时间线可进入后台修复。 [关注流读取](../../backend/internal/feed/following_redis.go)
 - API 的 MySQL 连接池最多打开 **16** 个连接，最多保留 **8** 个空闲连接。受预算约束的 Feed 回源和重建查询最多 **8** 个并发、**8** 个排队，等待上限 **20 ms**，每次查询期限 **250 ms**。超出回源准入预算时，Feed Handler 返回 `503`。 [连接池](../../backend/cmd/main.go) · [读取预算](../../backend/internal/feed/read_budget.go) · [错误映射](../../backend/internal/feed/handler.go)
 - 视频在 MySQL 提交后经异步投影进入时间线，Relay 或消费积压时，满页也可能暂时缺少尚未投影的作品。新关注关系会使关注列表缓存失效，Push 历史作品的 Inbox 可见性取决于当时的投影。Redis READY 缺失时，Worker 会从 MySQL 恢复作者时间线、历史 Pull 作者和删除标记。 [投影](../../backend/internal/feed/projection.go) · [索引回填](../../backend/internal/feed/index_maintenance.go)
+
+登录用户的 Feed 卡片可能查询点赞状态。读预算只覆盖显式接入的路径，关注关系等查询还有各自的约束。单 Worker 负责 Outbox Relay 和索引维护，默认 Compose 使用单 Broker。异步消费位点、Redis READY 和通知重复投递需要在排查时分别检查。
 
 ## 🔍 排查入口
 

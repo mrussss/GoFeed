@@ -1,5 +1,7 @@
 # MySQL 连接池与 Feed 查询预算专项实验
 
+> 标注为「原实验副本」的路径保留供追溯。公开材料见[证据索引](../../perf-evidence/README.md#历史材料来源)。
+
 | 项目 | 记录 |
 | --- | --- |
 | 日期 | 2026-11-20 至 21 |
@@ -31,7 +33,7 @@
 
 有效 RPS 按通过响应契约的完成数除以每轮设定的负载窗口，包含宽限期内完成的在途请求，成功分位数仍由通过校验的请求计算。少数 k6 汇总的运行时长与固定发压窗口不同，例如 12 秒内发出的 241 个 Profile 请求被报告为 22.65 RPS，故保留 k6 原始速率并统一重算正式表中的 RPS。全请求分位数独立记录。SQL 数量由 MySQL prepared execute 计数获取，包含认证与 Profile 时按所有 HTTP 请求计。Feed 包装执行次数另计。连接创建取 MySQL `Connections`，包括少量相同的采集连接。客户端实际执行上下文及连接池全字段、服务端进程列表样本、SQL 计时、MDL 等待、k6/API/MySQL CPU、API RSS 及累计分配保留在逐轮数据。CPU 百分比以一逻辑核为 100%。服务端峰值来自约 220 ms 采样。主要数据取三轮中位数，取峰值的字段会单独标注。表中时间单位为毫秒，RSS 和分配列使用 KiB。固定 VU 无思考时间，快速 503 会使同一 VU 更快开始下一次请求，解读时优先用成功吞吐、成功延迟和成功率。
 
-复现材料、实验专用源码补丁和完整逐轮数据位于 [本轮实验目录](../../../data/feed-read-reliability/read-budget-lab-20261120T1455Z/)。
+复现材料、实验专用源码补丁和完整逐轮数据位于 本轮实验目录（原实验副本 `data/feed-read-reliability/read-budget-lab-20261120T1455Z`）。
 
 ## 3. 结果与证据
 
@@ -233,9 +235,9 @@ FallbackOnly 保持 16/8 连接池、250 ms SQL 期限及 8/8/20 ms。临时变�
 
 ### 数据复核与复现
 
-- [逐轮 CSV](../../../data/feed-read-reliability/read-budget-lab-20261120T1455Z/summary-rounds.csv) 与 [轮次核验](../../../data/feed-read-reliability/read-budget-lab-20261120T1455Z/verification.txt)
-- [逐轮 k6、MySQL、Go 池快照和日志](../../../data/feed-read-reliability/read-budget-lab-20261120T1455Z/rounds/)
-- [临时构建补丁](../../../data/feed-read-reliability/read-budget-lab-20261120T1455Z/experiment.patch)、[构建校验值](../../../data/feed-read-reliability/read-budget-lab-20261120T1455Z/resume-binaries.sha256) 和 [范围变体构建脚本](../../../data/feed-read-reliability/read-budget-lab-20261120T1455Z/prepare_tuning.py)
-- [主矩阵](../../../data/feed-read-reliability/read-budget-lab-20261120T1455Z/run.py)、[补充矩阵](../../../data/feed-read-reliability/read-budget-lab-20261120T1455Z/tune.py)、[合成数据脚本](../../../data/feed-read-reliability/read-budget-lab-20261120T1455Z/fixtures.py) 和 [k6 请求及响应校验](../../../data/feed-read-reliability/read-budget-lab-20261120T1455Z/plan.js)
+- 逐轮 CSV（原实验副本 `data/feed-read-reliability/read-budget-lab-20261120T1455Z/summary-rounds.csv`） 与 轮次核验（原实验副本 `data/feed-read-reliability/read-budget-lab-20261120T1455Z/verification.txt`）
+- 逐轮 k6、MySQL、Go 池快照和日志（原实验副本 `data/feed-read-reliability/read-budget-lab-20261120T1455Z/rounds`）
+- 临时构建补丁（原实验副本 `data/feed-read-reliability/read-budget-lab-20261120T1455Z/experiment.patch`）、构建校验值（原实验副本 `data/feed-read-reliability/read-budget-lab-20261120T1455Z/resume-binaries.sha256`） 和 范围变体构建脚本（原实验副本 `data/feed-read-reliability/read-budget-lab-20261120T1455Z/prepare_tuning.py`）
+- 主矩阵（原实验副本 `data/feed-read-reliability/read-budget-lab-20261120T1455Z/run.py`）、补充矩阵（原实验副本 `data/feed-read-reliability/read-budget-lab-20261120T1455Z/tune.py`）、合成数据脚本（原实验副本 `data/feed-read-reliability/read-budget-lab-20261120T1455Z/fixtures.py`） 和 k6 请求及响应校验（原实验副本 `data/feed-read-reliability/read-budget-lab-20261120T1455Z/plan.js`）
 
 复现时从基准提交导出 backend 到临时目录，对导出内容应用补丁，再用同版本 Go 构建。重新准备合成数据时使用新的隔离 Schema、独立 Redis 实例和新的结果目录。合成数据脚本会拒绝覆盖同名 Schema。运行主矩阵及补充矩阵后用 `verify_rounds.py` 检查完整性，用 `summary.py` 和 `tables.py` 生成逐轮及中位数数据。

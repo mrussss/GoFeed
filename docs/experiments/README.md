@@ -2,19 +2,30 @@
 
 [返回文档首页](../README.md) · [证据速查](../perf-evidence/README.md#按问题查证据)
 
-本目录收录封版前的 Kafka 主线实验与早期版本基线。比较结果时，先核对被测提交、数据规模、负载、缓存状态、计时边界和统计方式。
+本目录收录封版前的正式测量。当前实现参见[系统架构](../architecture/README.md)。比较结果时，先核对被测提交、数据规模、负载、缓存状态、计时边界和统计方式。
+
+| 主线 | 报告与证据 |
+| --- | --- |
+| 混合分发与 Fanout | [Kafka Fanout 批次对照](gofeed-v2-fanout-integration.md) · [逐轮数据](../perf-evidence/fanout-integration/burst-rounds.csv) · [早期 V1 策略对照](reports/GoFeed_实验总验收与已知边界.md) |
+| Kafka 点赞受理与落库 | [同步 MySQL 与 Kafka HTTP 对照](gofeed-resume-like-http-comparison.md) · [正式数据、对账与复现](../perf-evidence/resume-experiments/README.md#正式运行) |
+| Redis 关注流读取 | [Pure Pull 与 Hybrid 暖路径 HTTP 对照](gofeed-resume-feed-read-comparison.md) · [正式数据、对账与复现](../perf-evidence/resume-experiments/README.md#正式运行) |
 
 <a name="历史源码与脚本"></a>
 
 ## 🗂️ 历史源码与脚本
 
-每份实验报告记录被测版本及其负载。若历史脚本引用已经移出当前源码的测试或旧包路径，可以从整理前的 `30e6277d2fe2b875fc4347a095f913f8898ad7f1` 取得当时的代码和复现入口。按报告中的被测提交构建各对照组。
+每份实验报告记录被测版本及负载。整理前的 `30e6277d2fe2b875fc4347a095f913f8898ad7f1` 包含旧 RabbitMQ 链路、V1 候选核验、跨 Broker Fanout 集成和 V2 HTTP 对照测试装配。可从独立工作树取得这些入口，按报告里的被测提交和覆盖配置构建各组。
 
 ```bash
 git worktree add --detach ../GoFeed-experiment 30e6277d2fe2b875fc4347a095f913f8898ad7f1
 ```
 
-旧 RabbitMQ 点赞与分发、V1 候选核验、跨 Broker Fanout 对照都可在该工作树中运行。总校验清单包含这些旧测试的源码，请从该工作树的根目录执行校验。Pure Push、Pure Pull、同步与 Kafka 点赞对照的原始结果、复现脚本和校验清单继续留在各专项目录。 [实验入口](../experiments/README.md)
+根目录实验校验清单包含旧测试源码和原版报告，从这个工作树的根目录核验。正式点赞和 Feed 对照另有[独立核算方法](../perf-evidence/resume-experiments/README.md#复现和独立核算)，可直接使用归档请求数据验证结果。
+
+| 保存情况 | 材料 |
+| --- | --- |
+| Git 中可取回 | 历史 Go 测试与 Kafka/RabbitMQ 对照的公开源码、逐轮 CSV、两份 HTTP 对照的压缩请求数据、统计工具和校验清单。 [证据索引](../perf-evidence/README.md) |
+| 需原实验副本 | 初始 CSV 生成和导入、V1 变体构建工具、早期 k6 运行器及部分原始请求、环境配置和构建产物。旧 `tools/` 路径中的脚本未进入归档提交；三个目录保留使用记录。 [CSV 基线工具](../../tools/baseline/README.md) · [V1 变体工具](../../tools/bench/README.md) · [早期 k6](../../tools/k6/README.md) |
 
 <a name="gofeed-v2"></a>
 
@@ -46,4 +57,4 @@ git worktree add --detach ../GoFeed-experiment 30e6277d2fe2b875fc4347a095f913f88
 
 V1 的跨专题结论、正确性边界和测量限制见实验总验收。当前运行行为见可靠性文档。部分完整历史归档与工具存放在原实验机。 [V1 实验总验收](reports/GoFeed_实验总验收与已知边界.md) · [现行可靠性与故障处理](../engineering/README.md) · [实验证据索引](../perf-evidence/README.md)
 
-空 Outbox 诊断与小作者直接对照各自固定一个 V1 基准，运行器要求实验仓库的本地 `main` 指向对应提交。可在隔离副本复现，或直接查阅归档数据和校验清单。 [空 Outbox 复现说明](../perf-evidence/hybrid-push-diagnostic/README.md) · [小作者对照复现说明](../perf-evidence/small-v-direct/README.md)
+空 Outbox 诊断与小作者直接对照各自固定一个 V1 基准，运行器要求实验仓库的本地 `main` 指向对应提交。可在新克隆的副本先切到 detached HEAD，再用 `git branch -f main <报告指定的提交>` 设置副本引用。脚本从 `main` 导出历史源码，副本工作树保留当前的归档运行器。也可直接查阅归档数据和校验清单。 [空 Outbox 复现说明](../perf-evidence/hybrid-push-diagnostic/README.md) · [小作者对照复现说明](../perf-evidence/small-v-direct/README.md)

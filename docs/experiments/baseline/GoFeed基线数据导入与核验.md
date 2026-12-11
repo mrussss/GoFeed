@@ -1,5 +1,7 @@
 # 基线数据导入与核验
 
+> 标注为「原实验副本」的路径保留供追溯。公开材料见[证据索引](../../perf-evidence/README.md#历史材料来源)。
+
 | 项目 | 记录 |
 | --- | --- |
 | 日期 | 2026-11-16 |
@@ -34,7 +36,7 @@
 
 ### 独立基线库与 CSV 映射
 
-在现有独立测试模块中新增 [import.go](../../../tools/baseline/import.go)、[import_test.go](../../../tools/baseline/import_test.go)，扩展命令入口，增加 MySQL 驱动依赖及 go.sum；未修改业务代码、原始 Compose 或基线 Compose。使用方法见 [IMPORT.md](../../../tools/baseline/IMPORT.md)。
+在现有独立测试模块中新增 import.go（原实验副本 `tools/baseline/import.go`）、import_test.go（原实验副本 `tools/baseline/import_test.go`），扩展命令入口，增加 MySQL 驱动依赖及 go.sum；未修改业务代码、原始 Compose 或基线 Compose。使用方法见 IMPORT.md（原实验副本 `tools/baseline/IMPORT.md`）。
 
 默认 `-import` 是 dry-run，必须显式传入 `-apply` 才写入。CSV 完整性使用原 ReadDataset/Validate 校验，包括表头、Hash、文件大小、行数、关联及唯一性。四张核心表的实际 SHOW CREATE TABLE、information_schema 字段类型、必要索引和约束已在导入前核对。
 
@@ -46,7 +48,7 @@
 | likes.csv | likes | 显式保存原始 ID、视频与账号 ID、UTC 点赞时间 |
 | authors.csv | 不导入 | 200 位作者的类型/产量元数据，仅用于校验 |
 
-模型对照来源：[Account](../../../backend/internal/account/entity.go)、[Video](../../../backend/internal/video/video_entity.go)、[Social](../../../backend/internal/social/entity.go)、[Like](../../../backend/internal/video/like_entity.go)。四表字段及模型的核心约束匹配，时间列均为 datetime(3)，InnoDB，联合唯一约束存在，未发现数据库外键或触发器。
+模型对照来源：[Account](https://github.com/LeoninCS/feedsystem_video_go/blob/7c1c27d179bf22246931d249267a57df8b5cca4b/backend/internal/account/entity.go)、[Video](https://github.com/LeoninCS/feedsystem_video_go/blob/7c1c27d179bf22246931d249267a57df8b5cca4b/backend/internal/video/video_entity.go)、[Social](https://github.com/LeoninCS/feedsystem_video_go/blob/7c1c27d179bf22246931d249267a57df8b5cca4b/backend/internal/social/entity.go)、[Like](https://github.com/LeoninCS/feedsystem_video_go/blob/7c1c27d179bf22246931d249267a57df8b5cca4b/backend/internal/video/like_entity.go)。四表字段及模型的核心约束匹配，时间列均为 datetime(3)，InnoDB，联合唯一约束存在，未发现数据库外键或触发器。
 
 ## 2. 方法与步骤
 
@@ -167,7 +169,7 @@ videos.create_time = 2026-11-10 12:47:53.987
 likes.created_at   = 2026-11-10 13:34:31.867
 ```
 
-清单参考时间为 `2026-11-16T00:00:00Z`。输出实现见 [csv.go](../../../tools/baseline/csv.go)。
+清单参考时间为 `2026-11-16T00:00:00Z`。输出实现见 csv.go（原实验副本 `tools/baseline/csv.go`）。
 
 后端 DSN 使用：
 
@@ -175,7 +177,7 @@ likes.created_at   = 2026-11-10 13:34:31.867
 parseTime=True&loc=Local
 ```
 
-见 [db.go 第 17 行](../../../backend/internal/db/db.go#L17)。本机已有 MySQL 驱动文档也明确：`loc` 决定 Go `time.Time` 的时区解释，**不会修改 MySQL 的 `time_zone`**。
+见 [db.go 第 17 行](https://github.com/LeoninCS/feedsystem_video_go/blob/7c1c27d179bf22246931d249267a57df8b5cca4b/backend/internal/db/db.go#L17)。本机已有 MySQL 驱动文档也明确：`loc` 决定 Go `time.Time` 的时区解释，**不会修改 MySQL 的 `time_zone`**。
 
 具体影响：
 
@@ -288,10 +290,10 @@ DBSIZE = 0
 
 现有源码机制：
 
-1. [feed/service.go 第 149 行](../../../backend/internal/feed/service.go#L149)：Redis 不可用或读取时间线失败时，最新 Feed 可以回源数据库。
-2. [feed/service.go 第 163 行](../../../backend/internal/feed/service.go#L163)：Redis 正常但 ZSET 为空时，listLatest 通过 singleflight 从 MySQL 查询最新最多 1000 条，并用视频 ID/Unix 毫秒重建时间线，之后重新查询。无需伪造 MQ 事件。
-3. [feed/service.go 第 202 行](../../../backend/internal/feed/service.go#L202)：已有非空时间线不会在这里自动做全量纠错；超过热点范围的冷数据仍可回源数据库。
-4. [outboxworker.go 第 17 行](../../../backend/internal/worker/outboxworker.go#L17)：OutboxPoller 只处理 pending 消息，不扫描历史视频。此次未创建 Outbox，自然不会触发发布链路初始化缓存。
+1. [feed/service.go 第 149 行](https://github.com/LeoninCS/feedsystem_video_go/blob/7c1c27d179bf22246931d249267a57df8b5cca4b/backend/internal/feed/service.go#L149)：Redis 不可用或读取时间线失败时，最新 Feed 可以回源数据库。
+2. [feed/service.go 第 163 行](https://github.com/LeoninCS/feedsystem_video_go/blob/7c1c27d179bf22246931d249267a57df8b5cca4b/backend/internal/feed/service.go#L163)：Redis 正常但 ZSET 为空时，listLatest 通过 singleflight 从 MySQL 查询最新最多 1000 条，并用视频 ID/Unix 毫秒重建时间线，之后重新查询。无需伪造 MQ 事件。
+3. [feed/service.go 第 202 行](https://github.com/LeoninCS/feedsystem_video_go/blob/7c1c27d179bf22246931d249267a57df8b5cca4b/backend/internal/feed/service.go#L202)：已有非空时间线不会在这里自动做全量纠错；超过热点范围的冷数据仍可回源数据库。
+4. [outboxworker.go 第 17 行](https://github.com/LeoninCS/feedsystem_video_go/blob/7c1c27d179bf22246931d249267a57df8b5cca4b/backend/internal/worker/outboxworker.go#L17)：OutboxPoller 只处理 pending 消息，不扫描历史视频。此次未创建 Outbox，自然不会触发发布链路初始化缓存。
 
 **本次没有调用 Feed、写入 Redis、构造 MQ 事件或额外执行初始化。**
 

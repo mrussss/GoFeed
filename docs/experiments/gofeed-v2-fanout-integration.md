@@ -49,4 +49,4 @@ following_fanout:
 bash docs/perf-evidence/fanout-integration/run.sh
 ```
 
-[集成测试](../../backend/internal/worker/v2_fanout_batch_integration_test.go)
+[集成测试](https://github.com/mrussss/GoFeed/blob/30e6277d2fe2b875fc4347a095f913f8898ad7f1/backend/internal/worker/v2_fanout_batch_integration_test.go)

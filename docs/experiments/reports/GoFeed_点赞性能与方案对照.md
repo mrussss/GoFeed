@@ -1,5 +1,7 @@
 # 点赞性能与方案对照
 
+> 标注为「原实验副本」的路径保留供追溯。公开材料见[证据索引](../../perf-evidence/README.md#历史材料来源)。
+
 | 项目 | 记录 |
 | --- | --- |
 | 日期 | 2026-11-17 至 18（测量归档） |
@@ -48,7 +50,7 @@ HTTP 正式基线在 20/50 请求每秒下执行均匀、热点、单热点、�
 | mixed | 50 | 50.65 | 50.15 | 75.45 | 29.03 | 32.61 |
 | readwrite | 50 | 51.23 | 33.50 | 46.16 | 22.37 | 7.28 |
 
-50 RPS 均匀场景的一轮 Outbox 峰值为 1325，RabbitMQ 管理采样 ready 峰值为 0，Relay 活跃轮次约 30.52 条/秒。202 是意图已持久化。表中 Worker ACK/s 除以测量启动到联合排空确认的时间，混合重试和读请求会造成 HTTP 与 ACK 分母业务含义不同。原始逐轮数据见 [HTTP 基线索引](../../../data/perf/http-rounds.csv)。
+50 RPS 均匀场景的一轮 Outbox 峰值为 1325，RabbitMQ 管理采样 ready 峰值为 0，Relay 活跃轮次约 30.52 条/秒。202 是意图已持久化。表中 Worker ACK/s 除以测量启动到联合排空确认的时间，混合重试和读请求会造成 HTTP 与 ACK 分母业务含义不同。原始逐轮数据见 HTTP 基线索引（原实验副本 `data/perf/http-rounds.csv`）。
 
 ### 4. 批量 SQL 对照实验
 
@@ -97,7 +99,7 @@ S0 为逐关系 SQL + pair，S1 为批量 SQL + pair，S2 为逐关系 SQL + 视
 | single | S2 | 796.367 | 2.020 | 73.028 | 0 | 829 |
 | single | S3 | 798.100 | 0.089 | 28.729 | 0 | 47 |
 
-原始数据及每轮索引见 [Worker 矩阵](../../../data/perf/worker-matrix-status.json) 和 [锁等待与分区摘要](../../../data/perf/worker-lock-and-partition-summary.json)。显式 SQL 不含 BEGIN/COMMIT，事务耗时包含客户端、锁等待和提交。
+原始数据及每轮索引见 Worker 矩阵（原实验副本 `data/perf/worker-matrix-status.json`） 和 锁等待与分区摘要（原实验副本 `data/perf/worker-lock-and-partition-summary.json`）。显式 SQL 不含 BEGIN/COMMIT，事务耗时包含客户端、锁等待和提交。
 
 ### 7. 视频缓存实验
 
@@ -164,7 +166,7 @@ A 为详情与 Feed 双 Key，B 为统一 Video Key，C 为静态与计数拆分
 
 测量后联合验证 Outbox pending、关系 Revision 和 broker ready/unacked 归零，再逐视频核对有效关系和计数。离线校验按每组数据集、初始关系和最终事件重建预期状态。早期基线中部分轮次仅有在线对账，后续候选均保存逐行快照供独立复核。详细日志保留在各相应实验目录。
 
-候选组合第一次正确性检查在系统墙钟回退时触发排序断言，之后用相同源码原样重测通过。两轮日志分别保存在 [首次失败](../../../data/perf/correctness-CacheB-S3-20261118T024306832841Z/tests.log) 与 [通过的重测](../../../data/perf/correctness-CacheB-S3-20261118T024407201763Z/tests.log)。依赖墙钟更新时间的列表存在时钟回退风险，建议评审时确认为已知限制。
+候选组合第一次正确性检查在系统墙钟回退时触发排序断言，之后用相同源码原样重测通过。两轮日志分别保存在 首次失败（原实验副本 `data/perf/correctness-CacheB-S3-20261118T024306832841Z/tests.log`） 与 通过的重测（原实验副本 `data/perf/correctness-CacheB-S3-20261118T024407201763Z/tests.log`）。依赖墙钟更新时间的列表存在时钟回退风险，建议评审时确认为已知限制。
 
 ## 4. 限制与复现
 
@@ -181,7 +183,7 @@ A 为详情与 Feed 双 Key，B 为统一 Video Key，C 为静态与计数拆分
 
 共享 WSL2 资源使尾延迟存在轮间波动。固定到达率用于对照既定负载。缓存陈旧区间是依靠 SQL 采样历史识别的估计区间，TTL 是缓存存活配置，二者测量口径不同。重复计数值或出现于样本缺口的历史只能标记为未知。探针额外产生约 10 次 HTTP 读取和最多约 100 次 SQL 采样每秒，真实比例和误差见逐轮 freshness 文件。重点读取负载用了最新 Feed，关注流整页缓存的时效性应另行测定。Redis Key 字节来自采样时的 `MEMORY USAGE`，总 Redis 内存另由 `INFO memory` 保留。
 
-MySQL 8.0 digest 快照未覆盖本实验中 GORM 的大量 Prepared Statement，回源使用实验 GORM 回调计数并保留全局 SQL 和 Worker 显式 SQL 指标。该边界见 [MySQL 缺陷 #114480](https://bugs.mysql.com/bug.php?id=114480)。RabbitMQ 管理统计可能延迟，排空以直接 broker 查询和数据库联合验收为准。缓存首次门禁重试、服务器重启、慢观察 SQL 及处置详见 [执行日志](../../../data/perf/experiment-chronology.md)。
+MySQL 8.0 digest 快照未覆盖本实验中 GORM 的大量 Prepared Statement，回源使用实验 GORM 回调计数并保留全局 SQL 和 Worker 显式 SQL 指标。该边界见 [MySQL 缺陷 #114480](https://bugs.mysql.com/bug.php?id=114480)。RabbitMQ 管理统计可能延迟，排空以直接 broker 查询和数据库联合验收为准。缓存首次门禁重试、服务器重启、慢观察 SQL 及处置详见 执行日志（原实验副本 `data/perf/experiment-chronology.md`）。
 
 ### 12. 复现方法与文件索引
 
@@ -197,9 +199,9 @@ python3 tools/bench/cache_matrix.py --stage confirm --variants CacheA CacheB Cac
 python3 tools/bench/final_http_matrix.py --cache CacheB
 ```
 
-- [运行与验收历史](../../../data/perf/experiment-chronology.md)
-- [缓存短时筛选](../../../data/perf/cache-screen-20261118T014155481306Z/status.json)
-- [缓存正式复测](../../../data/perf/cache-confirm-20261118T022538486582Z/status.json)
-- [最终链路对照](../../../data/perf/final-http-20261118T024407122701Z/status.json)
-- [推荐组合隔离源码归档](../../../data/perf/20261118T024840468879Z/source.tar.gz)
-- [推荐组合构建与环境](../../../data/perf/20261118T024840468879Z/environment.json)
+- 运行与验收历史（原实验副本 `data/perf/experiment-chronology.md`）
+- 缓存短时筛选（原实验副本 `data/perf/cache-screen-20261118T014155481306Z/status.json`）
+- 缓存正式复测（原实验副本 `data/perf/cache-confirm-20261118T022538486582Z/status.json`）
+- 最终链路对照（原实验副本 `data/perf/final-http-20261118T024407122701Z/status.json`）
+- 推荐组合隔离源码归档（原实验副本 `data/perf/20261118T024840468879Z/source.tar.gz`）
+- 推荐组合构建与环境（原实验副本 `data/perf/20261118T024840468879Z/environment.json`）

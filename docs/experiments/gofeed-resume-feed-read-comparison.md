@@ -35,7 +35,7 @@
 
 Pure Pull 和 Hybrid 的末页均返回正确的 `has_more=false`。裁剪 Inbox 和悬空候选按独立 Oracle 返回正确页面，缺失作者时间线触发一次完整页 MySQL 回源并恢复正确页面。普通 Hybrid 读的第二批 Lex 调用同时提供 Lazy Refill 的运行证据。
 
-短轮和正式运行的故障注入均复现了同一个边界。删除 Inbox 中一条应排首位的有效成员并保留索引元数据后，Hybrid 返回 HTTP 200 满页但漏掉这条视频。V2 会依据索引就绪状态和裁剪边界决定回退。该缺口未改变元数据，候选仍可凑满，现有路径因而接受该页。故障样本在计时前单独记录，恢复完整索引后才开始轮次统计。若要宣称索引静默损坏时仍能完整分页，则需针对该缺口修复并复验。 [生产分支验收条件](../../backend/internal/feed/following_v2.go#L46)
+短轮和正式运行的故障注入均复现了同一个边界。删除 Inbox 中一条应排首位的有效成员并保留索引元数据后，Hybrid 返回 HTTP 200 满页但漏掉这条视频。V2 会依据索引就绪状态和裁剪边界决定回退。该缺口未改变元数据，候选仍可凑满，现有路径因而接受该页。故障样本在计时前单独记录，恢复完整索引后才开始轮次统计。若要宣称索引静默损坏时仍能完整分页，则需针对该缺口修复并复验。 [生产分支验收条件](https://github.com/mrussss/GoFeed/blob/30e6277d2fe2b875fc4347a095f913f8898ad7f1/backend/internal/feed/following_v2.go#L46)
 
 两臂复用同一 V2 实现。Hybrid 额外查询 PullRequired，Pure Pull 将游标置于活跃边界前并绕过该分支，所以结果涵盖完整路径切换。新结果回答固定 100 作者的暖读成本，写侧成本继续参考单视频覆盖 12,000 粉丝时 Redis 写命令 **24,000 → 2** 的独立历史证据。 [混合分发历史数据](reports/GoFeed_关注流混合分发设计与验收.md#3-结果与证据)
 
@@ -48,4 +48,4 @@ bash docs/perf-evidence/resume-experiments/feed/run.sh smoke
 bash docs/perf-evidence/resume-experiments/feed/run.sh full
 ```
 
-原始归档、汇总代码和独立核算命令见 [实验数据索引](../perf-evidence/resume-experiments/README.md)。[Go 实验入口](../../backend/internal/feed/read_comparison_test.go)
+原始归档、汇总代码和独立核算命令见 [实验数据索引](../perf-evidence/resume-experiments/README.md)。[Go 实验入口](https://github.com/mrussss/GoFeed/blob/30e6277d2fe2b875fc4347a095f913f8898ad7f1/backend/internal/feed/read_comparison_test.go)

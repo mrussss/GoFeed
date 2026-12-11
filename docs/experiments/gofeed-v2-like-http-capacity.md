@@ -49,4 +49,4 @@ bash docs/perf-evidence/like-capacity/run.sh confirm
 python3 docs/perf-evidence/like-capacity/collect.py .run/like-capacity
 ```
 
-复测和 45 秒确认轮均通过对账，`go vet ./...` 和 `go test -race -count=1 ./...` 通过。 [HTTP 容量测试](../../backend/internal/video/like_http_capacity_test.go)
+复测和 45 秒确认轮均通过对账，`go vet ./...` 和 `go test -race -count=1 ./...` 通过。 [HTTP 容量测试](https://github.com/mrussss/GoFeed/blob/30e6277d2fe2b875fc4347a095f913f8898ad7f1/backend/internal/video/like_http_capacity_test.go)

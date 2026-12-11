@@ -1,5 +1,7 @@
 # 原项目性能基线
 
+> 标注为「原实验副本」的路径保留供追溯。公开材料见[证据索引](../../perf-evidence/README.md#历史材料来源)。
+
 | 项目 | 记录 |
 | --- | --- |
 | 日期 | 2026-11-16 |
@@ -7,7 +9,7 @@
 | 范围 | 匿名最新 Feed 固定首屏，`limit=10`，10～160 VU 共六轮 |
 | 类型与结论 | 实测。共 2,072,606 次请求，最高测试档 160 VU 记录 17,948.18 RPS、P95 16.752 ms、P99 22.402 ms。 |
 
-数据准备及独立库核验见[基线数据导入与核验](GoFeed基线数据导入与核验.md)。本轮原始记录见[实验目录](../../../data/baseline/k6/20261116T093101Z/)。
+数据准备及独立库核验见[基线数据导入与核验](GoFeed基线数据导入与核验.md)。本轮原始记录见实验目录（原实验副本 `data/baseline/k6/20261116T093101Z`）。
 
 六轮测试均未出现 HTTP 或脚本校验错误，五个基线容器全程无重启或 OOM。
 
@@ -41,7 +43,7 @@ k6 v2.4.0 (commit/dd9395906d, go1.26.11, linux/amd64)
 
 同一 Docker/WSL 环境内仍有旧项目的前端、MySQL、Redis、RabbitMQ 在运行。本轮没有停止它们，也没有连接其数据库/Redis；数据隔离不等于 CPU、内存、磁盘和调度资源隔离。
 
-非敏感环境信息保存在 [environment.json](../../../data/baseline/k6/20261116T093101Z/environment.json)，镜像 ID、容器限额和日志配置保存在 [container-limits.json](../../../data/baseline/k6/20261116T093101Z/container-limits.json)。环境文件记录了测试脚本和数据 manifest 的 SHA-256。
+非敏感环境信息保存在 environment.json（原实验副本 `data/baseline/k6/20261116T093101Z/environment.json`），镜像 ID、容器限额和日志配置保存在 container-limits.json（原实验副本 `data/baseline/k6/20261116T093101Z/container-limits.json`）。环境文件记录了测试脚本和数据 manifest 的 SHA-256。
 
 ## 2. 方法与步骤
 
@@ -57,7 +59,7 @@ k6 v2.4.0 (commit/dd9395906d, go1.26.11, linux/amd64)
 
 ### 负载模型与执行方法
 
-使用原有 [feed_latest.js](../../../tools/k6/feed_latest.js)，没有修改其请求或校验逻辑：
+使用原有 feed_latest.js（原实验副本 `tools/k6/feed_latest.js`），没有修改其请求或校验逻辑：
 
 ```text
 POST http://127.0.0.1:28080/feed/listLatest
@@ -70,7 +72,7 @@ Content-Type: application/json
 
 每轮配置 duration=30s，gracefulStop=10s，请求 timeout=10s。六轮独立顺序执行，轮次之间至少等待 10 秒，本轮实际人工分析间隔通常更长；没有并行负载或额外预热流量。脚本检查 HTTP 200、JSON 可解析、video_list 为数组且数量不超过 10、has_more 为布尔值。
 
-新增 [run_round.py](../../../tools/k6/run_round.py) 运行一轮并保存 k6 输出、容器前后状态及资源样本；[summarize_rounds.py](../../../tools/k6/summarize_rounds.py) 只读取保存文件生成汇总。运行器禁止使用已有同名 summary，不接触数据库或 Redis，不替代现有 k6 场景。
+新增 run_round.py（原实验副本 `tools/k6/run_round.py`） 运行一轮并保存 k6 输出、容器前后状态及资源样本；summarize_rounds.py（原实验副本 `tools/k6/summarize_rounds.py`） 只读取保存文件生成汇总。运行器禁止使用已有同名 summary，不接触数据库或 Redis，不替代现有 k6 场景。
 
 复现单轮示例（本轮已执行，不需要为了查看报告再次运行）：
 
@@ -169,7 +171,7 @@ HTTP 错误率对应网络错误、超时和非 200；业务校验错误率为�
 
 ### 测试后验证
 
-[postcheck.json](../../../data/baseline/k6/20261116T093101Z/postcheck.json) 记录：
+postcheck.json（原实验副本 `data/baseline/k6/20261116T093101Z/postcheck.json`） 记录：
 
 - /healthz 仍为 200。
 - Redis 时间线 ZCARD 仍为 1000。
@@ -195,15 +197,15 @@ HTTP 错误率对应网络错误、超时和非 200；业务校验错误率为�
 
 ### 复现材料
 
-- 原始场景：[feed_latest.js](../../../tools/k6/feed_latest.js)。
-- 单轮执行/采集：[run_round.py](../../../tools/k6/run_round.py)。
-- 离线汇总：[summarize_rounds.py](../../../tools/k6/summarize_rounds.py)。
-- 完整实验目录：[20261116T093101Z](../../../data/baseline/k6/20261116T093101Z/)。
+- 原始场景：feed_latest.js（原实验副本 `tools/k6/feed_latest.js`）。
+- 单轮执行/采集：run_round.py（原实验副本 `tools/k6/run_round.py`）。
+- 离线汇总：summarize_rounds.py（原实验副本 `tools/k6/summarize_rounds.py`）。
+- 完整实验目录：20261116T093101Z（原实验副本 `data/baseline/k6/20261116T093101Z`）。
 - 每档 `vus-N.json`：场景参数、RPS、延迟、错误率及完整 k6 汇总。
 - 每档 `vus-N.log`：k6 标准输出和错误输出。
 - 每档 `vus-N-resources.jsonl`：资源原始样本。
 - 每档 `vus-N-run.json`：起止时间、运行器墙钟、退出码和容器 before/after 状态。
-- [rounds-summary.json](../../../data/baseline/k6/20261116T093101Z/rounds-summary.json)：六轮结构化汇总。
-- [environment.json](../../../data/baseline/k6/20261116T093101Z/environment.json)、[container-limits.json](../../../data/baseline/k6/20261116T093101Z/container-limits.json)、[postcheck.json](../../../data/baseline/k6/20261116T093101Z/postcheck.json)：环境及测试后验证。
+- rounds-summary.json（原实验副本 `data/baseline/k6/20261116T093101Z/rounds-summary.json`）：六轮结构化汇总。
+- environment.json（原实验副本 `data/baseline/k6/20261116T093101Z/environment.json`）、container-limits.json（原实验副本 `data/baseline/k6/20261116T093101Z/container-limits.json`）、postcheck.json（原实验副本 `data/baseline/k6/20261116T093101Z/postcheck.json`）：环境及测试后验证。
 
 数据目录沿用已有 Git 忽略规则，没有执行 Git 操作。

@@ -23,6 +23,8 @@
 
 来源见 [点赞调度与 SQL](../../experiments/gofeed-v2-like-throughput.md)、[点赞 HTTP 容量](../../experiments/gofeed-v2-like-http-capacity.md)、[V2 读写实验](../../experiments/gofeed-v2.md)、[Fanout 集成](../../experiments/gofeed-v2-fanout-integration.md) 和 [Feed 读取验收](../../experiments/reports/GoFeed_Feed读取改造与验收.md)。
 
+<a name="复现和独立核算"></a>
+
 ## 🧮 复现和独立核算
 
 从仓库根目录运行，需要 Go 1.24.5、Python 3 和支持 `!override` 的 Docker Compose。两个实验都绑定回环端口 `13307`（MySQL）和 `16379`（Redis），点赞另用 `29092`（Kafka），请串行执行。环境记录使用 `HEAD` 和本地的 `origin/main` 远端跟踪引用。 [实验 Compose 覆盖配置](../like-throughput/compose.lab.yml)

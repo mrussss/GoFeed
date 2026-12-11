@@ -1,5 +1,7 @@
 # 🧪 V1 最新 Feed 的 k6 基线脚本
 
+> 历史工具使用记录。当前仓库保留此说明，执行下方命令需要原实验工具副本。 [材料与来源](../../docs/experiments/README.md#历史源码与脚本)
+
 2026-11-16 使用 `tools/k6/feed_latest.js` 和 k6 2.4.0 完成了 10～160 VU 六轮测试。复现需要原实验脚本和当时的基线 API（本机 `28080`），请求体固定为 `{"limit":10,"latest_time":0}`。V2 的首屏请求应省略游标，翻页时同时发送 `latest_time` 和 `id_before`。 [V1 基线报告](../../docs/experiments/baseline/GoFeed原项目性能基线报告.md) · [当前 API 契约](../../README.md#api-导览) · [V2 HTTP 对照](../../docs/perf-evidence/resume-experiments/README.md)
 
 ## 📦 安装（由使用者执行）

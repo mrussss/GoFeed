@@ -13,6 +13,22 @@
   <a href="docs/experiments/README.md">📊 性能实验</a>
 </p>
 
+GoFeed 基于 [LeoninCS/feedsystem_video_go](https://github.com/LeoninCS/feedsystem_video_go) 二次开发，沿用短视频应用基础，重做了关注流分发与读取、点赞异步写入和相应的故障验证。 [来源与许可](#来源与许可)
+
+## 🎯 项目亮点
+
+- **关注流混合分发** · 所有作品都写入作者时间线，Push 作品额外写入活跃粉丝的 Inbox。作者模式使用 9,000 / 10,000 / 11,000 三个阈值实现迟滞，Worker 默认每批扫描 2,000 条关注关系。
+- **Kafka First 点赞** · Kafka 确认后返回 `202 Accepted`。同一视频固定进入四个分区之一，四个消费组成员各自每批最多处理 50 条、最多等待 20 ms。按账号与 `request_id` 幂等，批内合并目标状态，同一 MySQL 事务应用关系与计数，再尽力失效缓存并提交 Offset。
+- **Redis First 关注流读取** · 暖路径通过复合游标和最大堆归并 Inbox 与需 Pull 的作者时间线，每路先读 3 条，再按需补拉。首次打开、翻到活跃区间之前或暖路径不足一页时读取全部关注作者的时间线。候选和静态视频实体受益于暖缓存，登录态仍可能读 MySQL 获取点赞状态，索引缺失、裁剪或 Redis 异常时会受控回源。
+
+| 专项 | 归档实测 |
+| --- | --- |
+| 混合分发 | 历史 V1 混合读写与写多负载中，Hybrid 相比 Pure Push 的候选写命令少 **92.3%**。接续的 Kafka Fanout 实验用 41 条发布积压对照 500 和 2,000 两种批次，常规连接池下排空中位数 **3.68 → 3.07 秒**、Pipeline 次数 **484 → 124**。 [V1 混合分发](docs/experiments/reports/GoFeed_实验总验收与已知边界.md) · [Kafka Fanout](docs/experiments/gofeed-v2-fanout-integration.md) |
+| Kafka 点赞 | 以 `e894c9e` 为基准，Hot-skew 2,000 场景的三轮各受理并落库 60,000 条，完整落库吞吐 **1,988.6–1,994.1 条/秒**，每条命令 SQL 调用 **7.749 → 0.304（−96.1%）**。30 臂共对账 632,761 条已受理命令，15 个 Kafka 臂最终 Lag 均归零。另一场景有一轮记录 32 次会话验证 `503`。 [点赞 HTTP 对照](docs/experiments/gofeed-resume-like-http-comparison.md) |
+| Redis Feed | 95 Push / 5 Pull、预热前三页、100 VU 时，Hybrid 相比 Pure Pull 成功吞吐 **+47.5%**，P99 **−27.6%**，读取候选 **−56.7%**，Redis 出站 **−46.2%**。50 VU 时成功吞吐 **+38.3%**。 [关注流 HTTP 对照](docs/experiments/gofeed-resume-feed-read-comparison.md) |
+
+结果来自各报告所列版本、负载和统计窗口。封版整理沿用这些原始记录。 [性能实验总索引](docs/experiments/README.md)
+
 ## ✨ 主要功能
 
 - 🎥 **刷视频** · 首页支持沉浸式滚动播放，可切换推荐（最新作品）、关注和点赞榜，另有独立热榜页。后端提供按话题查询接口。
@@ -20,34 +36,31 @@
 - 💬 **找创作者** · 从作品进入作者主页，关注、点赞、评论，也可以向关注或粉丝列表中的用户发私信。
 - 🔔 **接收通知** · 后端提供评论、`@提及` 和关注通知，支持查询未读数、标记已读和通过 SSE 接收事件。
 
-## 🎯 项目亮点
-
-- **关注流混合分发** · 所有作品都写入作者时间线，Push 作品额外写入活跃粉丝的 Inbox。Worker 默认每页扫描 2,000 条关注关系。
-- **Redis First 关注流读取** · 暖路径归并 Inbox 和需要 Pull 的作者时间线。首次打开、翻到活跃区间之前或暖路径不足一页时读取全部关注作者的时间线。每路先取 3 条，再按复合游标用最大堆归并。索引缺失、裁剪或 Redis 异常时可回源 MySQL。
-- **Kafka First 点赞** · Kafka 确认后返回 `202 Accepted`。四个消费组成员独立处理各自分区，按账号与 `request_id` 去重，并在同一 MySQL 事务批量更新点赞关系和计数。
-
-[Kafka 配置与数据升级](docs/engineering/upgrade.md) · [性能实验与 HTTP 对照](docs/experiments/README.md)
-
 <a name="快速启动"></a>
 
 ## 🚀 快速启动
 
-已有 GoFeed 数据卷时，请先完成 Redis 索引升级。 [升级步骤](docs/engineering/upgrade.md)
+从旧版升级且已有 Redis 数据卷时，先核对索引迁移步骤。 [升级步骤](docs/engineering/upgrade.md)
 
-使用 Docker Compose 从仓库根目录启动整套服务。可在 `.env` 中设置 `MYSQL_ROOT_PASSWORD`、`MYSQL_DATABASE`、`REDIS_PASSWORD`、`JWT_SECRET` 和 `KAFKA_HOST_PORT`。 [环境变量模板](.env.example)
+使用 Docker Compose 从仓库根目录启动整套服务。默认配置面向单机开发与演示，使用公开开发凭据，宿主机端口只绑定回环地址。可在 `.env` 中设置 `MYSQL_ROOT_PASSWORD`、`MYSQL_DATABASE`、`REDIS_PASSWORD`、`JWT_SECRET` 和 `KAFKA_HOST_PORT`。 [环境变量模板](.env.example)
 
 ```bash
 docker compose up -d --build --wait
-curl -fsS http://localhost:8080/healthz
+curl -fsS http://127.0.0.1:8080/healthz
 ```
 
 | 入口 | 默认地址 |
 | --- | --- |
-| 视频站点 | <http://localhost:5173> |
-| Go API | <http://localhost:8080> |
+| 视频站点 | <http://127.0.0.1:5173> |
+| Go API | <http://127.0.0.1:8080> |
+| MySQL / Redis | 本机 `127.0.0.1:3307` / `127.0.0.1:6379` |
 | Kafka | 本机 `127.0.0.1:9092`，Compose 网络内 `kafka:19092` |
 
 [默认 Compose](docker-compose.yml) 启动前端、API、Worker、MySQL、Redis 和 Kafka。上传的媒体文件保存在 `backend_uploads` 卷，由 API 通过 `/static/` 提供访问。
+
+MySQL、Redis、Kafka 和上传文件保存在各自的命名卷，停止服务会保留这些数据。MySQL 已有数据卷时，修改 `MYSQL_ROOT_PASSWORD` 不会重置卷内密码。留空 `JWT_SECRET` 会生成进程临时密钥，重启后旧访问令牌失效，客户端可凭有效的 Refresh Token 换取新令牌。正式部署需配置稳定的高熵 JWT 密钥和独立凭据。
+
+`/healthz` 检查 API 是否存活，Worker 健康检查确认进程存在。Compose 让 Worker 等待 API 完成 MySQL 迁移并开始服务，Kafka Offset 和 Redis READY 仍需分别查看。 [故障排查与运行边界](docs/engineering/README.md)
 
 **第一次体验**可以注册两个账号，先用其中一个关注另一个，再用作者账号发布视频。视频经 Worker 分发后，关注者可以在关注流刷到新作品、点赞和评论。
 
@@ -61,7 +74,9 @@ curl -fsS http://localhost:8080/healthz
 bash start.sh
 ```
 
-脚本用 Compose 启动依赖，在本机构建并运行 Go API 和 Worker，同时启动 Vite。本机 MySQL 通过 `3307` 访问。Compose 读取根目录 `.env`，本机 Go 进程读取 YAML 和已导出的环境变量。改过依赖地址或凭据时，请同步配置本机进程。例如，修改 Kafka 主机端口后可导出 `KAFKA_BROKERS=127.0.0.1:<端口>`，需要重启后保持会话时可导出固定的 `JWT_SECRET`。 [开发脚本](start.sh) · [本机配置](backend/configs/config.compose-local.yaml)
+脚本用 Compose 启动依赖，在本机构建并运行 Go API 和 Worker，同时启动 Vite。本机 Go 进程依次使用环境变量、根目录 `.env` 和 YAML 中的值。脚本会按 `KAFKA_HOST_PORT` 连接宿主机 Kafka，也可显式设置 `KAFKA_BROKERS`。`CONFIG_PATH` 相对于 `backend/`，显式配置文件缺失会终止启动。 [开发脚本](start.sh) · [本机配置](backend/configs/config.compose-local.yaml)
+
+`START_KAFKA=0` 跳过 Compose 依赖启动，`START_REDIS=0` 可同时禁用脚本启动的独立 Redis。脚本启动的独立 Redis 随脚本退出，已经运行的 Redis 继续由原进程管理。默认保留 Compose 依赖，`STOP_DOCKER=1` 会停止该 Compose 项目的依赖容器。也可用 `START_FRONTEND=0` 或 `START_WORKER=0` 关闭相应进程。
 
 也可以先在根目录启动依赖并初始化 Topic，再用三个终端分别从根目录启动应用进程。
 
@@ -71,11 +86,11 @@ docker compose run --rm kafka-topics
 ```
 
 ```bash
-cd backend && CONFIG_PATH=configs/config.compose-local.yaml go run ./cmd
+cd backend && GOFEED_ENV_FILE=../.env CONFIG_PATH=configs/config.compose-local.yaml go run ./cmd
 ```
 
 ```bash
-cd backend && CONFIG_PATH=configs/config.compose-local.yaml go run ./cmd/worker
+cd backend && GOFEED_ENV_FILE=../.env CONFIG_PATH=configs/config.compose-local.yaml go run ./cmd/worker
 ```
 
 ```bash
@@ -90,7 +105,7 @@ Kafka 由默认 Compose 启动，`kafka-topics` 负责创建应用 Topic。可�
 docker compose exec kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --describe
 ```
 
-本地 Kafka 使用单节点 KRaft 和明文连接，数据保存在 `kafka_data` 卷中。
+本地 Kafka 使用单节点 KRaft 和明文连接。默认构建用国内 Go 代理，其他网络环境可通过后端镜像的 `GOPROXY` 和 `GOSUMDB` 构建参数覆盖，例如 `docker compose build --build-arg GOPROXY=https://proxy.golang.org,direct --build-arg GOSUMDB=sum.golang.org backend worker`。
 
 <a name="系统架构"></a>
 
@@ -132,9 +147,13 @@ flowchart LR
 | `/comment/*`、`/social/*` | 发布和删除评论、`@username` 提及、关注与取关、粉丝和关注列表 |
 | `/message/*`、`/notification/*` | 私信、通知列表、未读统计和标记已读。`GET /notification/stream` 提供 SSE 通知。 |
 
-接口方法与鉴权以 [Gin 路由](backend/internal/http/router.go) 和 [通知路由](backend/internal/notification/sse.go) 为准。可导入 [Postman 集合](test/postman.json) 进行手工调试。最新流示例会保存并在下一次请求中使用复合游标。
+接口方法与鉴权以 [Gin 路由](backend/internal/http/router.go) 和 [通知路由](backend/internal/notification/sse.go) 为准。可导入 [Postman 集合](tools/postman/collection.json) 进行手工调试。最新流示例会保存并在下一次请求中使用复合游标。
 
 ## 📚 目录与文档
+
+- **一次视频发布**从 [发布事务](backend/internal/video/video_service.go) 开始，[Outbox Relay](backend/internal/video/outbox.go) 投递事件，[Feed 投影](backend/internal/feed/projection.go) 更新作者时间线和活跃 Inbox。
+- **一次点赞**从 [受理接口](backend/internal/like/handler.go) 等待 Kafka 确认，[消费者](backend/internal/like/consumer.go) 合批，[批事务](backend/internal/like/batch.go) 提交关系和计数。
+- **一页关注流**由 [Redis 候选归并](backend/internal/feed/following_redis.go) 选出候选，[实体缓存](backend/internal/feed/entity_cache.go) 补齐视频信息，[读预算](backend/internal/feed/read_budget.go) 保护受限的 SQL 回源。
 
 | 路径 | 内容 |
 | --- | --- |
@@ -144,11 +163,17 @@ flowchart LR
 | [`backend/internal/notification/`](backend/internal/notification/) · [`backend/internal/infra/`](backend/internal/infra/) | Kafka 通知、SSE 及 Kafka、Redis 客户端 |
 | [frontend/](frontend/README.md) | Vue 页面、API 客户端、路由、前端开发与构建 |
 | [docs/](docs/README.md) | [系统架构与模块设计](docs/architecture/README.md)、[可靠性与故障处理](docs/engineering/README.md) |
-| `test/` | Postman 集合及关注流分发实验数据 |
+| [Postman](tools/postman/collection.json) | 手工接口调试集合 |
 | `.github/workflows/` | CI 配置 |
 
 性能实验涵盖 V2 点赞吞吐和 HTTP 容量、Fanout 批次、关注流读取，以及 V1 基线和专项对照。各项报告注明被测版本与负载。 [实验报告](docs/experiments/README.md) · [逐轮数据与复现](docs/perf-evidence/README.md)
 
 ## ✅ 开发验证
 
-[CI](.github/workflows/ci.yml) 在 PR 以及推送到 `main`、`master` 时运行。后端执行 `go vet ./...` 和 `go test -race -count=1 ./...`，前端执行 `npm ci` 和 `npm run build`。本地配置默认在 `localhost:6060`（API）和 `localhost:6061`（Worker）提供 pprof。
+[CI](.github/workflows/ci.yml) 在 PR 以及推送到 `main`、`master` 时运行。后端检查 Go 格式并执行 `go vet ./...` 和 `go test -race -count=1 ./...`，前端执行 `npm ci` 和 `npm run build`。本地配置默认在 `localhost:6060`（API）和 `localhost:6061`（Worker）提供 pprof。
+
+<a name="来源与许可"></a>
+
+## 来源与许可
+
+原始代码来源见 [LeoninCS/feedsystem_video_go](https://github.com/LeoninCS/feedsystem_video_go)。已核对基线提交与上游主分支，未发现明确的仓库级许可证。项目保留上游来源说明，授权范围以权利人声明为准。

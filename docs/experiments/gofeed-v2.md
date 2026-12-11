@@ -62,4 +62,4 @@ GOFEED_V2_LIKE_PERF=v2 go test ./internal/worker -run '^TestV2LikePerformance$' 
 GOFEED_V2_LIKE_PERF=v1 go test ./internal/worker -run '^TestV2LikePerformance$' -timeout=8m -count=1 -v
 ```
 
-[性能测试实现](../../backend/internal/worker/v2_performance_test.go) · [点赞流量与对账实现](../../backend/internal/worker/v2_like_performance_test.go)
+[性能测试实现](https://github.com/mrussss/GoFeed/blob/30e6277d2fe2b875fc4347a095f913f8898ad7f1/backend/internal/worker/v2_performance_test.go) · [点赞流量与对账实现](https://github.com/mrussss/GoFeed/blob/30e6277d2fe2b875fc4347a095f913f8898ad7f1/backend/internal/worker/v2_like_performance_test.go)

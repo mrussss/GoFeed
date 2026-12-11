@@ -2,7 +2,7 @@
   "info": {
     "name": "FeedSystem API (All-in-One)",
     "_postman_id": "1a41aef7-6f8a-4bc4-8f55-0c6b12b930d2",
-    "description": "All endpoints in one collection.\n\nSuggested run order:\n1) Account/Register\n2) Account/Login (auto-saves jwt_token)\n3) Account/Find By Username (auto-saves accountId)\n4) Social/* (optional)\n5) Video/Publish (auto-saves videoId)\n6) Like/* (optional)\n7) Feed/* (optional; copy next fields for pagination)\n\nNotes:\n- JWT protected endpoints require Authorization: Bearer {{jwt_token}}.\n- Like writes return 202 for durable acceptance, not applied state. Keep request IDs for retries; clear likeRequestId/unlikeRequestId only for a new operation (including account/video changes). Read counts via /video/getDetail.\n- Pagination vars:\n  - /feed/listLatest: use next_time (Unix milliseconds) and next_id_before together\n  - /feed/listLikesCount: response.next_likes_count_before/next_id_before -> feedLikesCountBefore/feedLikesIDBefore",
+    "description": "Manual examples for account, social, video, like, comment and Feed routes.\n\nSuggested run order:\n1) Account/Register\n2) Account/Login (auto-saves jwt_token)\n3) Account/Find By Username (auto-saves accountId)\n4) Social/* (optional)\n5) Video/Publish (auto-saves videoId)\n6) Like/* (optional)\n7) Feed/* (optional; copy next fields for pagination)\n\nNotes:\n- JWT protected endpoints require Authorization: Bearer {{jwt_token}}.\n- Like writes return 202 for durable acceptance, not applied state. Keep request IDs for retries; clear likeRequestId/unlikeRequestId only for a new operation (including account/video changes). Read counts via /video/getDetail.\n- Pagination vars:\n  - /feed/listLatest: use next_time (Unix milliseconds) and next_id_before together\n  - /feed/listLikesCount: response.next_likes_count_before/next_id_before -> feedLikesCountBefore/feedLikesIDBefore",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "event": [
@@ -15,7 +15,7 @@
           "  const cur = pm.collectionVariables.get(k);",
           "  if (cur === undefined || cur === null || cur === \"\") pm.collectionVariables.set(k, v);",
           "};",
-          "ensure(\"host\", \"http://localhost:8080\");",
+          "ensure(\"host\", \"http://127.0.0.1:8080\");",
           "ensure(\"username\", `user_${Date.now()}`);",
           "ensure(\"password\", \"pass123\");",
           "ensure(\"newPassword\", \"newpass456\");",
@@ -660,7 +660,7 @@
     }
   ],
   "variable": [
-    { "key": "host", "value": "http://localhost:8080" },
+    { "key": "host", "value": "http://127.0.0.1:8080" },
     { "key": "username", "value": "" },
     { "key": "password", "value": "" },
     { "key": "newPassword", "value": "" },

@@ -13,7 +13,7 @@
 
 WSL2 本机独立实例，MySQL 8.0.46、Redis 6.0.16、Go 1.24.5。沿用规模测试夹具，30,000 条视频、每位作者 3 条，测量用户关注 500 位作者。混合 Redis Inbox 和 Author Outbox。正式测量用 10 个闭环并发请求重复访问暖缓存首屏，每页 10 条，每轮约 8 秒。每轮先以独立 MySQL 排序校验前三页，计时阶段逐次校验 ID、顺序、游标和 `has_more`。
 
-使用进程内 HTTP handler、Prepared Statement、MySQL 16/8 连接池和 50 ms Redis 子期限。P95/P99 是应用端请求延迟。SQL 次数来自实际执行 SQL 的日志，MySQL CPU 时间来自隔离实例进程计数差值，按请求归一。优化轮次与上轮历史数据按各自的配对比较。 [夹具与断言](../../../backend/internal/feed/following_scale_evidence_linux_test.go) · [逐轮 CSV](../../perf-evidence/following-coverage/measured/rounds.csv) · [原始统计输出](../../perf-evidence/following-coverage/measured/rounds.log)
+使用进程内 HTTP handler、Prepared Statement、MySQL 16/8 连接池和 50 ms Redis 子期限。P95/P99 是应用端请求延迟。SQL 次数来自实际执行 SQL 的日志，MySQL CPU 时间来自隔离实例进程计数差值，按请求归一。优化轮次与上轮历史数据按各自的配对比较。 [夹具与断言](https://github.com/mrussss/GoFeed/blob/30e6277d2fe2b875fc4347a095f913f8898ad7f1/backend/internal/feed/following_scale_evidence_linux_test.go) · [逐轮 CSV](../../perf-evidence/following-coverage/measured/rounds.csv) · [原始统计输出](../../perf-evidence/following-coverage/measured/rounds.log)
 
 ## 2. 问题与对照方案
 
@@ -26,7 +26,7 @@ WSL2 本机独立实例，MySQL 8.0.46、Redis 6.0.16、Go 1.24.5。沿用规模
 | B 的标量 `EXISTS` 原型 | 在批量核验的投影中带上一次完整性探测 | 暖缓存为 3 条 SQL。计划仍有候选点查和作者范围扫描，CPU 时间没有稳定下降。 |
 | 最终 B | 读当前排他游标之下且不早于 Redis 预读位的区间，包含预读位，只取 `id, create_time`，最多 `limit+2` 行 | 同一结果集验证候选 ID、时间与缺项。不需要在 SQL 中排序，也省去单独的候选点查。候选不足时沿用批量 `IN` 核验和已有整页回源。 |
 
-最终 B 若读到 `limit+2` 行，说明区间内有额外记录。行数未超过 `limit+1` 时，只有全体候选 ID 与时间均匹配才继续使用 Redis 结果，否则执行整页回源。MySQL 实测为 `DATETIME(3)`，与 Redis 毫秒时间戳精度一致，同毫秒按 ID 区分。 [实现](../../../backend/internal/feed/following.go#L53) · [查询](../../../backend/internal/feed/repo.go#L66)
+最终 B 若读到 `limit+2` 行，说明区间内有额外记录。行数未超过 `limit+1` 时，只有全体候选 ID 与时间均匹配才继续使用 Redis 结果，否则执行整页回源。MySQL 实测为 `DATETIME(3)`，与 Redis 毫秒时间戳精度一致，同毫秒按 ID 区分。 [实现](https://github.com/mrussss/GoFeed/blob/30e6277d2fe2b875fc4347a095f913f8898ad7f1/backend/internal/feed/following.go#L53) · [查询](https://github.com/mrussss/GoFeed/blob/30e6277d2fe2b875fc4347a095f913f8898ad7f1/backend/internal/feed/repo.go#L66)
 
 ## 3. 结果与证据
 

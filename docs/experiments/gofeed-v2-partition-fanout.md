@@ -91,4 +91,4 @@ Go 1.24.5，MySQL 8.0.46，Redis 7.4.11，Kafka 4.3.1。宿主机为 Intel Core 
 bash docs/perf-evidence/partition-fanout/run.sh
 ```
 
-[Kafka 实验代码](../../backend/internal/middleware/kafka/partition_experiment_test.go) · [Fanout 实验代码](../../backend/internal/worker/v2_fanout_batch_experiment_test.go)
+[Kafka 实验代码](https://github.com/mrussss/GoFeed/blob/30e6277d2fe2b875fc4347a095f913f8898ad7f1/backend/internal/middleware/kafka/partition_experiment_test.go) · [Fanout 实验代码](https://github.com/mrussss/GoFeed/blob/30e6277d2fe2b875fc4347a095f913f8898ad7f1/backend/internal/worker/v2_fanout_batch_experiment_test.go)

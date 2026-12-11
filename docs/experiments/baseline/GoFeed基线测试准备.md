@@ -34,8 +34,8 @@ API、Worker 均等待三项依赖健康后启动；前端仅声明依赖 backen
 
 | 进程 | 入口 | 在 `backend/` 下执行 |
 |---|---|---|
-| API | [cmd/main.go](../../../backend/cmd/main.go) | `go run ./cmd` |
-| Worker | [cmd/worker/main.go](../../../backend/cmd/worker/main.go) | `go run ./cmd/worker` |
+| API | [cmd/main.go](https://github.com/LeoninCS/feedsystem_video_go/blob/7c1c27d179bf22246931d249267a57df8b5cca4b/backend/cmd/main.go) | `go run ./cmd` |
+| Worker | [cmd/worker/main.go](https://github.com/LeoninCS/feedsystem_video_go/blob/7c1c27d179bf22246931d249267a57df8b5cca4b/backend/cmd/worker/main.go) | `go run ./cmd/worker` |
 
 两者通过 `CONFIG_PATH` 指定配置，默认读取 `configs/config.yaml`。
 
@@ -51,10 +51,10 @@ API、Worker 均等待三项依赖健康后启动；前端仅声明依赖 backen
 
 配置文件：
 
-- [config.yaml](../../../backend/configs/config.yaml)：本地默认配置。
-- [config.compose-local.yaml](../../../backend/configs/config.compose-local.yaml)：本地进程连接 Compose 依赖。
-- [config.docker.yaml](../../../backend/configs/config.docker.yaml)：容器内部连接。
-- [loadconfig.go](../../../backend/internal/config/loadconfig.go)：加载配置及环境变量覆盖。
+- [config.yaml](https://github.com/LeoninCS/feedsystem_video_go/blob/7c1c27d179bf22246931d249267a57df8b5cca4b/backend/configs/config.yaml)：本地默认配置。
+- [config.compose-local.yaml](https://github.com/LeoninCS/feedsystem_video_go/blob/7c1c27d179bf22246931d249267a57df8b5cca4b/backend/configs/config.compose-local.yaml)：本地进程连接 Compose 依赖。
+- [config.docker.yaml](https://github.com/LeoninCS/feedsystem_video_go/blob/7c1c27d179bf22246931d249267a57df8b5cca4b/backend/configs/config.docker.yaml)：容器内部连接。
+- [loadconfig.go](https://github.com/LeoninCS/feedsystem_video_go/blob/7c1c27d179bf22246931d249267a57df8b5cca4b/backend/internal/config/loadconfig.go)：加载配置及环境变量覆盖。
 
 | 项目 | 本地默认 | Compose 内部 | 宿主机连接 Compose |
 |---|---|---|---|
@@ -62,7 +62,7 @@ API、Worker 均等待三项依赖健康后启动；前端仅声明依赖 backen
 | Redis | `localhost:6379`，DB 0 | `redis:6379`，DB 0 | `localhost:6379` |
 | RabbitMQ | `localhost:5672` | `rabbitmq:5672` | `localhost:5672` |
 
-- MySQL 默认库名 `feedsystem`、用户 `root`；DSN 使用 `utf8mb4`、`parseTime=True`、`loc=Local`。Compose 设置 `Asia/Shanghai` 和 `utf8mb4_0900_ai_ci`。代码未显式设置数据库连接池上限、空闲连接数或连接生命周期，见 [db.go](../../../backend/internal/db/db.go)。
+- MySQL 默认库名 `feedsystem`、用户 `root`；DSN 使用 `utf8mb4`、`parseTime=True`、`loc=Local`。Compose 设置 `Asia/Shanghai` 和 `utf8mb4_0900_ai_ci`。代码未显式设置数据库连接池上限、空闲连接数或连接生命周期，见 [db.go](https://github.com/LeoninCS/feedsystem_video_go/blob/7c1c27d179bf22246931d249267a57df8b5cca4b/backend/internal/db/db.go)。
 - Redis 启用密码认证；Compose 启用 AOF。业务 Key 默认前缀为 `v1:`，限流另用 `feedsystem:ratelimit:`。未发现 Compose 显式设置内存上限或淘汰策略。
 - 当时的关注流整页缓存 TTL 为 24 小时，视频详情缓存 TTL 为 5 分钟。最新流的时间线和实体缓存见本页检查结果。
 - RabbitMQ 使用默认 `/` vhost、持久化队列及持久化消息，包含点赞、关注、评论、热度、时间线和通知队列，代码提供死信处理。
@@ -75,15 +75,15 @@ API、Worker 均等待三项依赖健康后启动；前端仅声明依赖 backen
 
 | 文件 | 已覆盖内容 |
 |---|---|
-| [pprof_test.go](../../../backend/internal/observability/pprof_test.go) | pprof 路由、关闭状态及关闭操作，共 3 项 |
-| [redis_test.go](../../../backend/internal/middleware/redis/redis_test.go) | 计数器首次设置 TTL、后续递增不延长窗口，共 1 项 |
-| [chunk_handler_test.go](../../../backend/internal/video/chunk_handler_test.go) | 完整上传、断点续传、幂等、Hash 错误、分片不完整、状态查询，共 6 项 |
+| [pprof_test.go](https://github.com/LeoninCS/feedsystem_video_go/blob/7c1c27d179bf22246931d249267a57df8b5cca4b/backend/internal/observability/pprof_test.go) | pprof 路由、关闭状态及关闭操作，共 3 项 |
+| [redis_test.go](https://github.com/LeoninCS/feedsystem_video_go/blob/7c1c27d179bf22246931d249267a57df8b5cca4b/backend/internal/middleware/redis/redis_test.go) | 计数器首次设置 TTL、后续递增不延长窗口，共 1 项 |
+| [chunk_handler_test.go](https://github.com/LeoninCS/feedsystem_video_go/blob/7c1c27d179bf22246931d249267a57df8b5cca4b/backend/internal/video/chunk_handler_test.go) | 完整上传、断点续传、幂等、Hash 错误、分片不完整、状态查询，共 6 项 |
 
 Redis 相关测试使用 miniredis；分片测试使用临时目录，不依赖真实 MySQL。**本次未执行，不能据此判断测试通过。**
 
 其他现有资源：
 
-- [Postman 集合](../../../test/postman.json)包含手工请求和变量保存脚本，也含基线版本未注册的 `/like/getLikesCount`。最新流的使用方式见下文。
+- [Postman 集合](https://github.com/LeoninCS/feedsystem_video_go/blob/7c1c27d179bf22246931d249267a57df8b5cca4b/test/postman.json)包含手工请求和变量保存脚本，也含基线版本未注册的 `/like/getLikesCount`。最新流的使用方式见下文。
 - [ci.yml](../../../.github/workflows/ci.yml)：后端配置 `go vet` 和 `go test -race -count=1 ./...`；前端执行安装和构建。前端未配置测试命令。
 - 本地配置已启用 API `localhost:6060`、Worker `localhost:6061` 的 pprof；Docker 配置关闭 pprof，Compose 也未映射这些端口。
 - 未发现 Feed、发布、关注、点赞核心调用链的自动化业务测试、数据库集成测试或 `Benchmark` 函数。
@@ -106,7 +106,7 @@ Redis 相关测试使用 miniredis；分片测试使用临时目录，不依赖�
 
 ### 关键接口和源码
 
-路由注册统一位于 [router.go](../../../backend/internal/http/router.go)。下列业务接口均为 **POST**；直接访问 API 时无 `/api` 前缀，通过前端 Nginx 访问时使用 `/api/...`。
+路由注册统一位于 [router.go](https://github.com/LeoninCS/feedsystem_video_go/blob/7c1c27d179bf22246931d249267a57df8b5cca4b/backend/internal/http/router.go)。下列业务接口均为 **POST**；直接访问 API 时无 `/api` 前缀，通过前端 Nginx 访问时使用 `/api/...`。
 
 | 业务 | API | 鉴权及主要参数 |
 |---|---|---|
@@ -129,11 +129,11 @@ Redis 相关测试使用 miniredis；分片测试使用临时目录，不依赖�
 
 | 业务 | Handler | Service | Repository |
 |---|---|---|---|
-| Feed | [feed/handler.go](../../../backend/internal/feed/handler.go) | [feed/service.go](../../../backend/internal/feed/service.go) | [feed/repo.go](../../../backend/internal/feed/repo.go) |
-| 视频发布 | [video_handler.go](../../../backend/internal/video/video_handler.go)：`PublishVideo` | [video_service.go](../../../backend/internal/video/video_service.go)：`Publish` | [video_repo.go](../../../backend/internal/video/video_repo.go)；发布事务直接使用该 Repository 持有的 GORM DB |
-| 关注 | [social/handler.go](../../../backend/internal/social/handler.go) | [social/service.go](../../../backend/internal/social/service.go) | [social/repo.go](../../../backend/internal/social/repo.go) |
-| 点赞 | [like_handler.go](../../../backend/internal/video/like_handler.go) | [like_service.go](../../../backend/internal/video/like_service.go) | [like_repo.go](../../../backend/internal/video/like_repo.go)，并关联 VideoRepository |
-| 分片上传 | [chunk_handler.go](../../../backend/internal/video/chunk_handler.go) | 未单独拆分 | 直接操作 Redis 和上传文件 |
+| Feed | [feed/handler.go](https://github.com/LeoninCS/feedsystem_video_go/blob/7c1c27d179bf22246931d249267a57df8b5cca4b/backend/internal/feed/handler.go) | [feed/service.go](https://github.com/LeoninCS/feedsystem_video_go/blob/7c1c27d179bf22246931d249267a57df8b5cca4b/backend/internal/feed/service.go) | [feed/repo.go](https://github.com/LeoninCS/feedsystem_video_go/blob/7c1c27d179bf22246931d249267a57df8b5cca4b/backend/internal/feed/repo.go) |
+| 视频发布 | [video_handler.go](https://github.com/LeoninCS/feedsystem_video_go/blob/7c1c27d179bf22246931d249267a57df8b5cca4b/backend/internal/video/video_handler.go)：`PublishVideo` | [video_service.go](https://github.com/LeoninCS/feedsystem_video_go/blob/7c1c27d179bf22246931d249267a57df8b5cca4b/backend/internal/video/video_service.go)：`Publish` | [video_repo.go](https://github.com/LeoninCS/feedsystem_video_go/blob/7c1c27d179bf22246931d249267a57df8b5cca4b/backend/internal/video/video_repo.go)；发布事务直接使用该 Repository 持有的 GORM DB |
+| 关注 | [social/handler.go](https://github.com/LeoninCS/feedsystem_video_go/blob/7c1c27d179bf22246931d249267a57df8b5cca4b/backend/internal/social/handler.go) | [social/service.go](https://github.com/LeoninCS/feedsystem_video_go/blob/7c1c27d179bf22246931d249267a57df8b5cca4b/backend/internal/social/service.go) | [social/repo.go](https://github.com/LeoninCS/feedsystem_video_go/blob/7c1c27d179bf22246931d249267a57df8b5cca4b/backend/internal/social/repo.go) |
+| 点赞 | [like_handler.go](https://github.com/LeoninCS/feedsystem_video_go/blob/7c1c27d179bf22246931d249267a57df8b5cca4b/backend/internal/video/like_handler.go) | [like_service.go](https://github.com/LeoninCS/feedsystem_video_go/blob/7c1c27d179bf22246931d249267a57df8b5cca4b/backend/internal/video/like_service.go) | [like_repo.go](https://github.com/LeoninCS/feedsystem_video_go/blob/7c1c27d179bf22246931d249267a57df8b5cca4b/backend/internal/video/like_repo.go)，并关联 VideoRepository |
+| 分片上传 | [chunk_handler.go](https://github.com/LeoninCS/feedsystem_video_go/blob/7c1c27d179bf22246931d249267a57df8b5cca4b/backend/internal/video/chunk_handler.go) | 未单独拆分 | 直接操作 Redis 和上传文件 |
 
 需要纳入基线口径的现有行为：
 
@@ -148,13 +148,13 @@ Redis 相关测试使用 miniredis；分片测试使用临时目录，不依赖�
 
 | 层级 | 文件与函数 | 作用 |
 |---|---|---|
-| Router | [router.go 第 169 行](../../../backend/internal/http/router.go#L169) `SetRouter` | 创建 Feed 的 Repository、Service、Handler，注册路由 |
-| Middleware | [jwt.go 第 44 行](../../../backend/internal/middleware/jwt/jwt.go#L44) `SoftJWTAuth` | 允许不携带认证头的匿名请求；携带认证头则验证 |
-| Handler | [handler.go 第 19 行](../../../backend/internal/feed/handler.go#L19) `FeedHandler.ListLatest` | 解析 JSON、处理数量和毫秒游标、获取查看者 ID |
-| Service | [service.go 第 149 行](../../../backend/internal/feed/service.go#L149) `FeedService.ListLatest` | 时间线读取、空时间线重建、冷热数据拼接 |
-| Repository | [repo.go 第 20 行](../../../backend/internal/feed/repo.go#L20) `FeedRepository.ListLatest` | 按发布时间倒序查询数据库 |
-| 实体读取分支 | [service.go 第 36 行](../../../backend/internal/feed/service.go#L36) `GetVideoByIDs` → [repo.go 第 93 行](../../../backend/internal/feed/repo.go#L93) `GetByIDs` | 根据时间线中的 ID 读取视频实体 |
-| 响应构造 | [service.go 第 535 行](../../../backend/internal/feed/service.go#L535) `buildFeedVideos` → [like_repo.go 第 65 行](../../../backend/internal/video/like_repo.go#L65) `BatchGetLiked` | 组装作者、视频及当前用户点赞状态 |
+| Router | [router.go 第 169 行](https://github.com/LeoninCS/feedsystem_video_go/blob/7c1c27d179bf22246931d249267a57df8b5cca4b/backend/internal/http/router.go#L169) `SetRouter` | 创建 Feed 的 Repository、Service、Handler，注册路由 |
+| Middleware | [jwt.go 第 44 行](https://github.com/LeoninCS/feedsystem_video_go/blob/7c1c27d179bf22246931d249267a57df8b5cca4b/backend/internal/middleware/jwt/jwt.go#L44) `SoftJWTAuth` | 允许不携带认证头的匿名请求；携带认证头则验证 |
+| Handler | [handler.go 第 19 行](https://github.com/LeoninCS/feedsystem_video_go/blob/7c1c27d179bf22246931d249267a57df8b5cca4b/backend/internal/feed/handler.go#L19) `FeedHandler.ListLatest` | 解析 JSON、处理数量和毫秒游标、获取查看者 ID |
+| Service | [service.go 第 149 行](https://github.com/LeoninCS/feedsystem_video_go/blob/7c1c27d179bf22246931d249267a57df8b5cca4b/backend/internal/feed/service.go#L149) `FeedService.ListLatest` | 时间线读取、空时间线重建、冷热数据拼接 |
+| Repository | [repo.go 第 20 行](https://github.com/LeoninCS/feedsystem_video_go/blob/7c1c27d179bf22246931d249267a57df8b5cca4b/backend/internal/feed/repo.go#L20) `FeedRepository.ListLatest` | 按发布时间倒序查询数据库 |
+| 实体读取分支 | [service.go 第 36 行](https://github.com/LeoninCS/feedsystem_video_go/blob/7c1c27d179bf22246931d249267a57df8b5cca4b/backend/internal/feed/service.go#L36) `GetVideoByIDs` → [repo.go 第 93 行](https://github.com/LeoninCS/feedsystem_video_go/blob/7c1c27d179bf22246931d249267a57df8b5cca4b/backend/internal/feed/repo.go#L93) `GetByIDs` | 根据时间线中的 ID 读取视频实体 |
+| 响应构造 | [service.go 第 535 行](https://github.com/LeoninCS/feedsystem_video_go/blob/7c1c27d179bf22246931d249267a57df8b5cca4b/backend/internal/feed/service.go#L535) `buildFeedVideos` → [like_repo.go 第 65 行](https://github.com/LeoninCS/feedsystem_video_go/blob/7c1c27d179bf22246931d249267a57df8b5cca4b/backend/internal/video/like_repo.go#L65) `BatchGetLiked` | 组装作者、视频及当前用户点赞状态 |
 
 另有 Gin 默认 Logger、Recovery 中间件。`listLatest` 未配置专属限流器。
 
@@ -179,17 +179,17 @@ JSON 字段：username、password
 
 调用链：
 
-- [AccountHandler.Login 第 116 行](../../../backend/internal/account/handler.go#L116)
-- [AccountService.Login 第 113 行](../../../backend/internal/account/service.go#L113)
-- [AccountRepository.Login 第 74 行](../../../backend/internal/account/repo.go#L74)
+- [AccountHandler.Login 第 116 行](https://github.com/LeoninCS/feedsystem_video_go/blob/7c1c27d179bf22246931d249267a57df8b5cca4b/backend/internal/account/handler.go#L116)
+- [AccountService.Login 第 113 行](https://github.com/LeoninCS/feedsystem_video_go/blob/7c1c27d179bf22246931d249267a57df8b5cca4b/backend/internal/account/service.go#L113)
+- [AccountRepository.Login 第 74 行](https://github.com/LeoninCS/feedsystem_video_go/blob/7c1c27d179bf22246931d249267a57df8b5cca4b/backend/internal/account/repo.go#L74)
 
 后续可从已导入的测试账号中选择用户名，使用已约定的测试凭据正常登录。登录会校验密码、生成认证信息，并写入账号表及认证缓存，**不属于只读操作，该轮审查没有执行**。不能仅自行签名一个 JWT 就认为可以通过认证。
 
-访问 Token 有效期为 15 分钟，见 [GenerateToken 第 42 行](../../../backend/internal/auth/jwt.go#L42)。本报告不展示密码、Hash 或 Token。
+访问 Token 有效期为 15 分钟，见 [GenerateToken 第 42 行](https://github.com/LeoninCS/feedsystem_video_go/blob/7c1c27d179bf22246931d249267a57df8b5cca4b/backend/internal/auth/jwt.go#L42)。本报告不展示密码、Hash 或 Token。
 
 已有请求：
 
-- 文件：[test/postman.json 第 597 行](../../../test/postman.json#L597)
+- 文件：[test/postman.json 第 597 行](https://github.com/LeoninCS/feedsystem_video_go/blob/7c1c27d179bf22246931d249267a57df8b5cca4b/test/postman.json#L597)
 - 位置：`Feed → List Latest Feed (save feedLatestTime)`
 - 方法：POST
 - 地址：`{{host}}/feed/listLatest`
@@ -205,7 +205,7 @@ JSON 字段：username、password
 4. 登录场景单独设置认证；现有匿名 Feed 请求不会因为执行过登录就自动带上 Token。
 5. 单独发送所需请求，不运行包含注册、发布等写操作的整个集合。
 
-登录请求位于 [postman.json 第 60 行](../../../test/postman.json#L60)：`Account → Login (save jwt_token)`。
+登录请求位于 [postman.json 第 60 行](https://github.com/LeoninCS/feedsystem_video_go/blob/7c1c27d179bf22246931d249267a57df8b5cca4b/test/postman.json#L60)：`Account → Login (save jwt_token)`。
 
 ## 3. 检查结果与待验证项
 
@@ -236,7 +236,7 @@ JSON 字段：username、password
 
 因此，传 `limit=100` 会返回最多 10 条，而不是截断为 50 条。应发送合法 JSON，首屏也可以使用 `{}`；完全没有请求体可能产生解析错误。
 
-响应结构定义见 [entity.go 第 10 行](../../../backend/internal/feed/entity.go#L10)。以下是结构说明，不是实际响应，也不是可直接提交的 JSON：
+响应结构定义见 [entity.go 第 10 行](https://github.com/LeoninCS/feedsystem_video_go/blob/7c1c27d179bf22246931d249267a57df8b5cca4b/backend/internal/feed/entity.go#L10)。以下是结构说明，不是实际响应，也不是可直接提交的 JSON：
 
 ```text
 {
@@ -270,7 +270,7 @@ JSON 字段：username、password
 
 ### 时间线、请求合并与数据库回源
 
-源码位置：[service.go 第 149 行](../../../backend/internal/feed/service.go#L149)。
+源码位置：[service.go 第 149 行](https://github.com/LeoninCS/feedsystem_video_go/blob/7c1c27d179bf22246931d249267a57df8b5cca4b/backend/internal/feed/service.go#L149)。
 
 | 条件 | 已确认处理 |
 |---|---|
@@ -314,7 +314,7 @@ Singleflight 使用的是 `FeedService.requestGroup`：
 
 ### Redis 时间线与失败行为
 
-默认前缀来源：[redis.go 第 21 行](../../../backend/internal/middleware/redis/redis.go#L21)。
+默认前缀来源：[redis.go 第 21 行](https://github.com/LeoninCS/feedsystem_video_go/blob/7c1c27d179bf22246931d249267a57df8b5cca4b/backend/internal/middleware/redis/redis.go#L21)。
 
 | 项目 | 已确认格式 |
 |---|---|
@@ -345,7 +345,7 @@ Singleflight 使用的是 `FeedService.requestGroup`：
 | `v1:video:entity:<ID>` | 本地未命中后 Redis MGET；数据库命中后异步 SET，TTL 为 1 小时 |
 | `v1:account:<ID>` | 仅携带认证时检查；数据库认证回退成功后可能回填，TTL 为 24 小时 |
 
-来源：[GetVideoByIDs](../../../backend/internal/feed/service.go#L36)、[认证 check](../../../backend/internal/middleware/jwt/jwt.go#L70)。
+来源：[GetVideoByIDs](https://github.com/LeoninCS/feedsystem_video_go/blob/7c1c27d179bf22246931d249267a57df8b5cca4b/backend/internal/feed/service.go#L36)、[认证 check](https://github.com/LeoninCS/feedsystem_video_go/blob/7c1c27d179bf22246931d249267a57df8b5cca4b/backend/internal/middleware/jwt/jwt.go#L70)。
 
 需要注意：
 
