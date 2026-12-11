@@ -3,6 +3,7 @@ package http
 import (
 	"context"
 	"feedsystem_video_go/internal/account"
+	"feedsystem_video_go/internal/apierror"
 	"feedsystem_video_go/internal/config"
 	"feedsystem_video_go/internal/feed"
 	"feedsystem_video_go/internal/infra/kafka"
@@ -32,6 +33,7 @@ func NewRouter(db *gorm.DB, cache *rediscache.Client, producer *kafka.Producer, 
 	r.Static("/static", "./.run/uploads")
 	// 限流
 	loginLimiter := ratelimit.Limit(cache, "account_login", 10, time.Minute, ratelimit.KeyByIP)
+	changePasswordLimiter := ratelimit.Limit(cache, "account_password_change", 10, time.Minute, ratelimit.KeyByIP)
 	registerLimiter := ratelimit.Limit(cache, "account_register", 5, time.Hour, ratelimit.KeyByIP)
 
 	likeLimiter := ratelimit.Limit(cache, "like_write", 30, time.Minute, ratelimit.KeyByAccount)
@@ -46,7 +48,7 @@ func NewRouter(db *gorm.DB, cache *rediscache.Client, producer *kafka.Producer, 
 	{
 		accountGroup.POST("/register", registerLimiter, accountHandler.CreateAccount)
 		accountGroup.POST("/login", loginLimiter, accountHandler.Login)
-		accountGroup.POST("/changePassword", accountHandler.ChangePassword)
+		accountGroup.POST("/changePassword", changePasswordLimiter, accountHandler.ChangePassword)
 		accountGroup.POST("/findByID", accountHandler.FindByID)
 		accountGroup.POST("/findByUsername", accountHandler.FindByUsername)
 		accountGroup.POST("/refresh", accountHandler.Refresh)
@@ -132,32 +134,7 @@ func NewRouter(db *gorm.DB, cache *rediscache.Client, producer *kafka.Producer, 
 		protectedSocialGroup.POST("/getCounts", socialHandler.GetCounts)
 	}
 
-	accountGroup.POST("/getProfile", func(c *gin.Context) {
-		var req account.GetProfileRequest
-		if err := c.ShouldBindJSON(&req); err != nil {
-			c.JSON(400, gin.H{"error": err.Error()})
-			return
-		}
-		if req.AccountID == 0 {
-			c.JSON(400, gin.H{"error": "account_id is required"})
-			return
-		}
-		acc, err := accountService.FindByID(c.Request.Context(), req.AccountID)
-		if err != nil {
-			c.JSON(500, gin.H{"error": err.Error()})
-			return
-		}
-		videoCount, _ := videoRepository.CountByAuthor(c.Request.Context(), req.AccountID)
-		totalLikes, _ := videoRepository.TotalLikesByAuthor(c.Request.Context(), req.AccountID)
-		followerCount, _ := socialRepository.CountFollowers(c.Request.Context(), req.AccountID)
-		vloggerCount, _ := socialRepository.CountVloggers(c.Request.Context(), req.AccountID)
-
-		c.JSON(200, account.GetProfileResponse{
-			Account:    account.FindByIDResponse{ID: acc.ID, Username: acc.Username, AvatarURL: acc.AvatarURL, Bio: acc.Bio},
-			VideoCount: videoCount, TotalLikes: totalLikes,
-			FollowerCount: followerCount, VloggerCount: vloggerCount,
-		})
-	})
+	accountGroup.POST("/getProfile", profileHandler(accountService, videoRepository, socialRepository))
 	feedRepository := feed.NewFeedRepository(db)
 	feedService := feed.NewFeedService(feedRepository, likeRepository, socialRepository, cache)
 
@@ -191,4 +168,49 @@ func NewRouter(db *gorm.DB, cache *rediscache.Client, producer *kafka.Producer, 
 	hub.RegisterRoutes(notifGroup)
 
 	return r
+}
+
+func profileHandler(accounts *account.AccountService, videos *video.VideoRepository, follows *social.SocialRepository) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		var req account.GetProfileRequest
+		if err := c.ShouldBindJSON(&req); err != nil {
+			c.JSON(400, gin.H{"error": err.Error()})
+			return
+		}
+		if req.AccountID == 0 {
+			c.JSON(400, gin.H{"error": "account_id is required"})
+			return
+		}
+		acc, err := accounts.FindByID(c.Request.Context(), req.AccountID)
+		if err != nil {
+			apierror.Write(c, apierror.ClassifyHTTPStatus(err), err)
+			return
+		}
+		videoCount, err := videos.CountByAuthor(c.Request.Context(), req.AccountID)
+		if err != nil {
+			apierror.Write(c, 500, err)
+			return
+		}
+		totalLikes, err := videos.TotalLikesByAuthor(c.Request.Context(), req.AccountID)
+		if err != nil {
+			apierror.Write(c, 500, err)
+			return
+		}
+		followerCount, err := follows.CountFollowers(c.Request.Context(), req.AccountID)
+		if err != nil {
+			apierror.Write(c, 500, err)
+			return
+		}
+		vloggerCount, err := follows.CountVloggers(c.Request.Context(), req.AccountID)
+		if err != nil {
+			apierror.Write(c, 500, err)
+			return
+		}
+
+		c.JSON(200, account.GetProfileResponse{
+			Account:    account.FindByIDResponse{ID: acc.ID, Username: acc.Username, AvatarURL: acc.AvatarURL, Bio: acc.Bio},
+			VideoCount: videoCount, TotalLikes: totalLikes,
+			FollowerCount: followerCount, VloggerCount: vloggerCount,
+		})
+	}
 }

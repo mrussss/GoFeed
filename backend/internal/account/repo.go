@@ -48,9 +48,15 @@ func (ar *AccountRepository) RenameWithToken(ctx context.Context, id uint, newUs
 	})
 }
 
-func (ar *AccountRepository) ChangePassword(ctx context.Context, id uint, newPassword string) error {
-	if err := ar.db.WithContext(ctx).Model(&Account{}).Where("id = ?", id).Update("password", newPassword).Error; err != nil {
-		return err
+func (ar *AccountRepository) ChangePassword(ctx context.Context, id uint, oldHash, newHash string) error {
+	// 密码和会话在同一条 UPDATE 中变更。旧密码已被并发修改时拒绝本次写入。
+	result := ar.db.WithContext(ctx).Model(&Account{}).Where("id = ? AND password = ?", id, oldHash).
+		Updates(map[string]any{"password": newHash, "token": "", "refresh_token": ""})
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected == 0 {
+		return gorm.ErrRecordNotFound
 	}
 	return nil
 }

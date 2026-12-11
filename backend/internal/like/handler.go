@@ -69,7 +69,7 @@ func (lh *LikeHandler) accept(c *gin.Context, desired bool) {
 func (lh *LikeHandler) IsLiked(c *gin.Context) {
 	var req LikeRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(apierror.ClassifyHTTPStatus(err), gin.H{"error": err.Error()})
+		c.JSON(400, gin.H{"error": err.Error()})
 		return
 	}
 	if req.VideoID <= 0 {
@@ -79,12 +79,12 @@ func (lh *LikeHandler) IsLiked(c *gin.Context) {
 
 	accountID, err := jwt.GetAccountID(c)
 	if err != nil {
-		c.JSON(apierror.ClassifyHTTPStatus(err), gin.H{"error": err.Error()})
+		apierror.Write(c, apierror.ClassifyHTTPStatus(err), err)
 		return
 	}
 	isLiked, err := lh.service.IsLiked(c.Request.Context(), req.VideoID, accountID)
 	if err != nil {
-		c.JSON(500, gin.H{"error": err.Error()})
+		apierror.Write(c, 500, err)
 		return
 	}
 	c.JSON(200, gin.H{"is_liked": isLiked})
@@ -93,13 +93,13 @@ func (lh *LikeHandler) IsLiked(c *gin.Context) {
 func (lh *LikeHandler) ListMyLikedVideos(c *gin.Context) {
 	accountID, err := jwt.GetAccountID(c)
 	if err != nil {
-		c.JSON(apierror.ClassifyHTTPStatus(err), gin.H{"error": err.Error()})
+		apierror.Write(c, apierror.ClassifyHTTPStatus(err), err)
 		return
 	}
 
 	videos, err := lh.service.ListLikedVideos(c.Request.Context(), accountID)
 	if err != nil {
-		c.JSON(500, gin.H{"error": err.Error()})
+		apierror.Write(c, 500, err)
 		return
 	}
 	if videos == nil {

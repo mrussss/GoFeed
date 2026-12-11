@@ -22,6 +22,7 @@ type AccountService struct {
 }
 
 var (
+	ErrInvalidCredentials  = errors.New("invalid username or password")
 	ErrUsernameTaken       = errors.New("username already exists")
 	ErrNewUsernameRequired = errors.New("new_username is required")
 )
@@ -85,12 +86,10 @@ func (as *AccountService) ChangePassword(ctx context.Context, username, oldPassw
 	if err != nil {
 		return err
 	}
-	if err := as.accountRepository.ChangePassword(ctx, account.ID, string(passwordHash)); err != nil {
+	if err := as.accountRepository.ChangePassword(ctx, account.ID, account.Password, string(passwordHash)); err != nil {
 		return err
 	}
-	if err := as.Logout(ctx, account.ID); err != nil {
-		return err
-	}
+	as.evictSession(ctx, account)
 	return nil
 }
 
@@ -110,24 +109,27 @@ func (as *AccountService) FindByUsername(ctx context.Context, username string) (
 	}
 }
 
-func (as *AccountService) Login(ctx context.Context, username, password string) (string, string, error) {
+func (as *AccountService) Login(ctx context.Context, username, password string) (LoginResponse, error) {
 	account, err := as.FindByUsername(ctx, username)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return LoginResponse{}, ErrInvalidCredentials
+	}
 	if err != nil {
-		return "", "", err
+		return LoginResponse{}, err
 	}
 	if err := bcrypt.CompareHashAndPassword([]byte(account.Password), []byte(password)); err != nil {
-		return "", "", err
+		return LoginResponse{}, ErrInvalidCredentials
 	}
 	accessToken, err := auth.GenerateToken(account.ID, account.Username)
 	if err != nil {
-		return "", "", err
+		return LoginResponse{}, err
 	}
 	refreshToken, err := auth.GenerateRefreshToken(account.ID)
 	if err != nil {
-		return "", "", err
+		return LoginResponse{}, err
 	}
 	if err := as.accountRepository.Login(ctx, account.ID, accessToken, refreshToken); err != nil {
-		return "", "", err
+		return LoginResponse{}, err
 	}
 	if as.cache != nil {
 		cacheCtx, cancel := context.WithTimeout(ctx, 50*time.Millisecond)
@@ -143,7 +145,7 @@ func (as *AccountService) Login(ctx context.Context, username, password string) 
 			log.Printf("failed to set refresh lookup: %v", err)
 		}
 	}
-	return accessToken, refreshToken, nil
+	return LoginResponse{Token: accessToken, RefreshToken: refreshToken, AccountID: account.ID, Username: account.Username}, nil
 }
 
 func (as *AccountService) Logout(ctx context.Context, accountID uint) error {
@@ -151,11 +153,16 @@ func (as *AccountService) Logout(ctx context.Context, accountID uint) error {
 	if err != nil {
 		return err
 	}
-	if account.Token == "" {
-		return nil
+	if err := as.accountRepository.Logout(ctx, account.ID); err != nil {
+		return err
 	}
+	as.evictSession(ctx, account)
+	return nil
+}
+
+func (as *AccountService) evictSession(ctx context.Context, account *Account) {
 	if as.cache != nil {
-		cacheCtx, cancel := context.WithTimeout(ctx, 50*time.Millisecond)
+		cacheCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 50*time.Millisecond)
 		defer cancel()
 
 		if err := as.cache.Del(cacheCtx, as.cache.Key("account:%d", account.ID)); err != nil {
@@ -170,7 +177,6 @@ func (as *AccountService) Logout(ctx context.Context, accountID uint) error {
 			}
 		}
 	}
-	return as.accountRepository.Logout(ctx, account.ID)
 }
 
 func (as *AccountService) UpdateAvatar(ctx context.Context, accountID uint, avatarURL string) error {

@@ -56,7 +56,7 @@ func (h *Handler) Send(c *gin.Context) {
 	}
 	m := &Message{FromID: fromID, ToID: req.ToID, Content: req.Content}
 	if err := h.repo.Send(c.Request.Context(), m); err != nil {
-		c.JSON(apierror.ClassifyHTTPStatus(err), gin.H{"error": err.Error()})
+		apierror.Write(c, apierror.ClassifyHTTPStatus(err), err)
 		return
 	}
 	c.JSON(http.StatusOK, m)
@@ -79,7 +79,7 @@ func (h *Handler) List(c *gin.Context) {
 	}
 	msgs, err := h.repo.List(c.Request.Context(), userID, req.PeerID, 50)
 	if err != nil {
-		c.JSON(apierror.ClassifyHTTPStatus(err), gin.H{"error": err.Error()})
+		apierror.Write(c, apierror.ClassifyHTTPStatus(err), err)
 		return
 	}
 	if msgs == nil {

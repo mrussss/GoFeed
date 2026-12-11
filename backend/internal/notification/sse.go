@@ -3,6 +3,7 @@ package notification
 import (
 	"encoding/json"
 	"errors"
+	"feedsystem_video_go/internal/apierror"
 	"fmt"
 	"io"
 	"net/http"
@@ -154,7 +155,7 @@ func (h *SSEHub) ListHandler(c *gin.Context) {
 		Order("created_at desc").
 		Limit(50).
 		Find(&notifications).Error; err != nil {
-		c.JSON(500, gin.H{"error": err.Error()})
+		apierror.Write(c, 500, err)
 		return
 	}
 	if notifications == nil {
@@ -185,7 +186,7 @@ func (h *SSEHub) MarkReadHandler(c *gin.Context) {
 		err = h.db.WithContext(c.Request.Context()).Model(&Notification{}).Where("recipient_id = ?", userID).Update("is_read", true).Error
 	}
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		apierror.Write(c, http.StatusInternalServerError, err)
 		return
 	}
 	c.JSON(200, gin.H{"message": "ok"})
@@ -200,7 +201,7 @@ func (h *SSEHub) UnreadCountHandler(c *gin.Context) {
 
 	var count int64
 	if err := h.db.WithContext(c.Request.Context()).Model(&Notification{}).Where("recipient_id = ? AND is_read = ?", userID, false).Count(&count).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		apierror.Write(c, http.StatusInternalServerError, err)
 		return
 	}
 	c.JSON(200, gin.H{"count": count})
