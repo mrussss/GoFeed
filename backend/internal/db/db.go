@@ -8,17 +8,26 @@ import (
 	"feedsystem_video_go/internal/notification"
 	"feedsystem_video_go/internal/social"
 	"feedsystem_video_go/internal/video"
-	"fmt"
+	"net"
+	"strconv"
+	"time"
 
-	"gorm.io/driver/mysql"
+	"github.com/go-sql-driver/mysql"
+	gormmysql "gorm.io/driver/mysql"
 	"gorm.io/gorm"
 )
 
 func NewDB(dbcfg config.DatabaseConfig) (*gorm.DB, error) {
-	dsn := fmt.Sprintf("%s:%s@tcp(%s:%d)/%s?charset=utf8mb4&parseTime=True&loc=Local",
-		dbcfg.User, dbcfg.Password, dbcfg.Host, dbcfg.Port, dbcfg.DBName)
-
-	db, err := gorm.Open(mysql.Open(dsn), &gorm.Config{})
+	dsn := mysql.NewConfig()
+	dsn.User = dbcfg.User
+	dsn.Passwd = dbcfg.Password
+	dsn.Net = "tcp"
+	dsn.Addr = net.JoinHostPort(dbcfg.Host, strconv.Itoa(dbcfg.Port))
+	dsn.DBName = dbcfg.DBName
+	dsn.Params = map[string]string{"charset": "utf8mb4"}
+	dsn.ParseTime = true
+	dsn.Loc = time.Local
+	db, err := gorm.Open(gormmysql.New(gormmysql.Config{DSNConfig: dsn}), &gorm.Config{})
 	if err != nil {
 		return nil, err
 	}

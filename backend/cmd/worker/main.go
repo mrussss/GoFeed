@@ -19,7 +19,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/joho/godotenv"
 	"gorm.io/gorm"
 )
 
@@ -58,24 +57,9 @@ func main() {
 func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	// 加载 .env（本地开发）
-	if err := godotenv.Load(); err != nil {
-		log.Println(".env not found; continuing")
-	}
-	// 加载配置
-	configPath := os.Getenv("CONFIG_PATH")
-	if configPath == "" {
-		configPath = "configs/config.yaml"
-	}
-	log.Printf("Loading config from %s", configPath)
-	cfg, usedDefault, err := config.LoadLocalDev(configPath)
+	cfg, err := config.LoadStartup()
 	if err != nil {
 		return fmt.Errorf("load config: %w", err)
-	}
-	if usedDefault {
-		log.Printf("Config File %s not found, using default local config", configPath)
-	} else {
-		log.Printf("Config loaded from file: %s", configPath)
 	}
 	producer, err := kafka.NewProducer(cfg.KafkaBrokers)
 	if err != nil {

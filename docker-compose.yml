@@ -7,7 +7,7 @@ services:
       MYSQL_DATABASE: ${MYSQL_DATABASE:-feedsystem}
       TZ: "Asia/Shanghai"
     ports:
-      - "3307:3306"
+      - "${MYSQL_BIND_ADDR:-127.0.0.1}:3307:3306"
     volumes:
       - mysql_data:/var/lib/mysql
     command:
@@ -15,7 +15,7 @@ services:
       - --character-set-server=utf8mb4
       - --collation-server=utf8mb4_0900_ai_ci
     healthcheck:
-      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$${MYSQL_ROOT_PASSWORD} --silent"]
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$${MYSQL_ROOT_PASSWORD}\" --silent"]
       interval: 5s
       timeout: 5s
       retries: 20
@@ -27,7 +27,7 @@ services:
       REDIS_PASSWORD: ${REDIS_PASSWORD:-123456}
     command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:-123456}"]
     ports:
-      - "6379:6379"
+      - "${REDIS_BIND_ADDR:-127.0.0.1}:6379:6379"
     volumes:
       - redis_data:/data
     healthcheck:
@@ -89,13 +89,13 @@ services:
     restart: always
     environment:
       CONFIG_PATH: /app/configs/config.yaml
-      JWT_SECRET: ${JWT_SECRET:-feedsystem-dev-secret-key}
+      JWT_SECRET: ${JWT_SECRET:-}
       MYSQL_DATABASE: ${MYSQL_DATABASE:-feedsystem}
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-123456}
       REDIS_PASSWORD: ${REDIS_PASSWORD:-123456}
       KAFKA_BROKERS: kafka:19092
     ports:
-      - "8080:8080"
+      - "${API_BIND_ADDR:-127.0.0.1}:8080:8080"
     volumes:
       - ./backend/configs/config.docker.yaml:/app/configs/config.yaml:ro
       - backend_uploads:/app/.run/uploads
@@ -120,7 +120,6 @@ services:
     restart: always
     environment:
       CONFIG_PATH: /app/configs/config.yaml
-      JWT_SECRET: ${JWT_SECRET:-feedsystem-dev-secret-key}
       MYSQL_DATABASE: ${MYSQL_DATABASE:-feedsystem}
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-123456}
       REDIS_PASSWORD: ${REDIS_PASSWORD:-123456}
@@ -128,7 +127,7 @@ services:
     volumes:
       - ./backend/configs/config.docker.yaml:/app/configs/config.yaml:ro
     depends_on:
-      mysql:
+      backend:
         condition: service_healthy
       redis:
         condition: service_healthy
@@ -146,7 +145,7 @@ services:
       dockerfile: frontend/Dockerfile
     restart: always
     ports:
-      - "5173:80"
+      - "${FRONTEND_BIND_ADDR:-127.0.0.1}:5173:80"
     depends_on:
       - backend
     healthcheck:

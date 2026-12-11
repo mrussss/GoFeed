@@ -32,6 +32,10 @@ if [ -z "${CONFIG_PATH:-}" ] && [ "$START_KAFKA" = "1" ]; then
   CONFIG_PATH="configs/config.compose-local.yaml"
 fi
 export CONFIG_PATH
+if [ "$START_KAFKA" = "1" ]; then
+  # Compose 和本机 Go 进程使用同一个 dotenv 文件。
+  export GOFEED_ENV_FILE="$ROOT_DIR/.env"
+fi
 
 # 不启动 Compose 时，有 redis-cli 就先检查已有 Redis 是否可连接。
 REDIS_HOST="${REDIS_HOST:-127.0.0.1}"
@@ -55,11 +59,19 @@ require_cmd() {
 BACKEND_PID=""
 WORKER_PID=""
 FRONTEND_PID=""
+REDIS_PID=""
+COMPOSE_STARTED=0
 cleanup() {
   set +e
   if [ -n "${FRONTEND_PID:-}" ]; then
     echo "[start.sh] Stopping frontend (pid=$FRONTEND_PID)"
-    kill "$FRONTEND_PID" >/dev/null 2>&1 || true
+    if [ "${FRONTEND_PROCESS_GROUP:-0}" = "1" ]; then
+      kill -- "-$FRONTEND_PID" >/dev/null 2>&1 || true
+    elif command -v taskkill >/dev/null 2>&1; then
+      taskkill //PID "$FRONTEND_PID" //T //F >/dev/null 2>&1 || true
+    else
+      kill "$FRONTEND_PID" >/dev/null 2>&1 || true
+    fi
   fi
   if [ -n "${WORKER_PID:-}" ]; then
     echo "[start.sh] Stopping worker (pid=$WORKER_PID)"
@@ -69,25 +81,17 @@ cleanup() {
     echo "[start.sh] Stopping backend (pid=$BACKEND_PID)"
     kill "$BACKEND_PID" >/dev/null 2>&1 || true
   fi
-  # Windows Git Bash 下信号可能无法传到子进程，必要时用 taskkill 清理进程树。
-  if command -v taskkill >/dev/null 2>&1; then
-    if [ -n "${FRONTEND_PID:-}" ]; then
-      taskkill //PID "$FRONTEND_PID" //T //F >/dev/null 2>&1 || true
-    fi
-    if [ -n "${WORKER_PID:-}" ]; then
-      taskkill //PID "$WORKER_PID" //T //F >/dev/null 2>&1 || true
-    fi
-    if [ -n "${BACKEND_PID:-}" ]; then
-      taskkill //PID "$BACKEND_PID" //T //F >/dev/null 2>&1 || true
-    fi
+  if [ -n "$REDIS_PID" ]; then
+    kill "$REDIS_PID" >/dev/null 2>&1 || true
   fi
-
-  if [ "$STOP_DOCKER" = "1" ] && [ -n "${COMPOSE_CMD:-}" ] && [ -f "$COMPOSE_FILE" ]; then
+  if [ "$STOP_DOCKER" = "1" ] && [ "$COMPOSE_STARTED" = "1" ]; then
     echo "[start.sh] Stopping docker compose services"
-    $COMPOSE_CMD -f "$COMPOSE_FILE" stop >/dev/null 2>&1 || true
+    $COMPOSE_CMD --project-directory "$ROOT_DIR" -f "$COMPOSE_FILE" stop mysql redis kafka kafka-topics >/dev/null 2>&1 || true
   fi
 }
-trap cleanup INT TERM EXIT
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 if [ "$START_BACKEND" = "1" ] || [ "$START_WORKER" = "1" ]; then
   require_dir backend "$BACKEND_DIR"
@@ -122,7 +126,8 @@ start_dependencies() {
     echo "[start.sh] Docker Compose is required to start MySQL, Redis and Kafka"
     return 1
   fi
-  $COMPOSE_CMD -f "$COMPOSE_FILE" up -d --wait mysql redis kafka-topics
+  $COMPOSE_CMD --project-directory "$ROOT_DIR" -f "$COMPOSE_FILE" up -d --wait mysql redis kafka-topics
+  COMPOSE_STARTED=1
 }
 
 start_redis() {
@@ -132,7 +137,7 @@ start_redis() {
   fi
 
   if command -v redis-cli >/dev/null 2>&1; then
-    if redis-cli -h "$REDIS_HOST" -p "$REDIS_PORT" ping >/dev/null 2>&1; then
+    if [ "$(REDISCLI_AUTH="${REDIS_PASSWORD:-123456}" redis-cli -h "$REDIS_HOST" -p "$REDIS_PORT" ping 2>/dev/null)" = "PONG" ]; then
       echo "[start.sh] Redis already running at $REDIS_HOST:$REDIS_PORT"
       return 0
     fi
@@ -140,11 +145,12 @@ start_redis() {
 
   echo "[start.sh] Starting Redis at $REDIS_HOST:$REDIS_PORT"
   if [ -n "$REDIS_CONF" ]; then
-    nohup redis-server "$REDIS_CONF" >"$RUN_DIR/redis.log" 2>&1 &
+    redis-server "$REDIS_CONF" --daemonize no >"$RUN_DIR/redis.log" 2>&1 &
   else
-    nohup redis-server --bind "$REDIS_HOST" --port "$REDIS_PORT" >"$RUN_DIR/redis.log" 2>&1 &
+    redis-server --bind "$REDIS_HOST" --port "$REDIS_PORT" --requirepass "${REDIS_PASSWORD:-123456}" >"$RUN_DIR/redis.log" 2>&1 &
   fi
-  echo $! >"$RUN_DIR/redis.pid"
+  REDIS_PID=$!
+  echo "$REDIS_PID" >"$RUN_DIR/redis.pid"
 }
 
 start_backend_bg() {
@@ -171,12 +177,20 @@ start_worker_bg() {
 start_frontend_bg() {
   if [ "$FRONTEND_INSTALL" = "1" ] || { [ "$FRONTEND_INSTALL" = "auto" ] && [ ! -d "$FRONTEND_DIR/node_modules" ]; }; then
     echo "[start.sh] Installing frontend deps"
-    (cd "$FRONTEND_DIR" && npm install)
+    (cd "$FRONTEND_DIR" && npm ci)
   fi
 
   echo "[start.sh] Starting frontend (background, npm run $FRONTEND_SCRIPT)"
-  (cd "$FRONTEND_DIR" && npm run "$FRONTEND_SCRIPT") &
+  # Unix 上为 npm 和 Vite 分配独立进程组，退出时一起清理。
+  case "${OSTYPE:-}" in
+    msys*|cygwin*) ;;
+    *) set -m; FRONTEND_PROCESS_GROUP=1 ;;
+  esac
+  (cd "$FRONTEND_DIR" && exec npm run "$FRONTEND_SCRIPT") &
   FRONTEND_PID=$!
+  if [ "${FRONTEND_PROCESS_GROUP:-0}" = "1" ]; then
+    set +m
+  fi
   echo "$FRONTEND_PID" >"$RUN_DIR/frontend.pid"
   echo "[start.sh] Frontend PID: $FRONTEND_PID"
 }
