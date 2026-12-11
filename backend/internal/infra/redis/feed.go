@@ -41,6 +41,8 @@ redis.call('SET', KEYS[1], since, 'EX', 86400)
 return {since, first and 1 or 0}
 `)
 
+// ActivateFeed 用一次脚本调用读取或建立活跃期，并初始化缺失的收件箱。
+// 普通访问只延长有效期，活跃期起点保持不变，供分发和翻页共同判断。
 func (c *Client) ActivateFeed(ctx context.Context, user uint) (int64, bool, error) {
 	result, err := activateFeed.Run(ctx, c.rdb, []string{
 		c.Key(feedindex.ActiveKey, user), c.Key(feedindex.InboxKey, user),
@@ -89,6 +91,7 @@ type IndexedVideo struct {
 	ID     uint
 }
 
+// WriteAuthorTimeline 的普通写入要求索引已有就绪标记。缺少标记时返回 false，由调用方从 MySQL 重建。
 func (c *Client) WriteAuthorTimeline(ctx context.Context, author uint, max int64, initialize bool, videos []IndexedVideo) (bool, error) {
 	args := make([]any, 0, 2+2*len(videos))
 	flag := "0"
@@ -117,6 +120,7 @@ func (c *Client) PushFeedInboxes(ctx context.Context, users []uint, max int64, v
 	for i, user := range users {
 		keys[i] = c.Key(feedindex.ActiveKey, user)
 	}
+	// 批量筛掉不活跃的粉丝，写入脚本仍会复查活跃期，处理两次操作之间的状态变化。
 	active, err := c.rdb.MGet(ctx, keys...).Result()
 	if err != nil {
 		return err

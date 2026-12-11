@@ -1,2 +1,2 @@
-# Exclude Vue single-file components from GitHub Linguist language stats
+# GitHub Linguist 语言占比统计中排除 Vue 单文件组件。
 *.vue linguist-vendored

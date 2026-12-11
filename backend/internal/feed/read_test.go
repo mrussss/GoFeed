@@ -273,7 +273,7 @@ func TestReadPaginationMySQL(t *testing.T) {
 		minute := time.Now().UTC().Truncate(time.Minute).Add(-time.Minute)
 		key := cache.Key(feedindex.PopularityBucketKey, minute.Format(feedindex.PopularityMinuteFormat))
 		if err := raw.ZAdd(ctx, key,
-			goredis.Z{Score: 6, Member: "19"}, // An invalid old-format member.
+			goredis.Z{Score: 6, Member: "19"}, // 旧格式成员无法解析为当前游标。
 			goredis.Z{Score: 5, Member: feedindex.PopularityMember(19)},
 			goredis.Z{Score: 4, Member: feedindex.PopularityMember(12)},
 			goredis.Z{Score: 3, Member: feedindex.PopularityMember(110)},
@@ -435,7 +435,7 @@ func TestFollowingHybridMySQL(t *testing.T) {
 		if err := raw.ZAdd(ctx, inbox, goredis.Z{Score: 0, Member: "malformed"}).Err(); err != nil {
 			t.Fatal(err)
 		}
-		add(inbox, stamp, 97) // Corrupt timestamp, so this must not move ID 97 earlier.
+		add(inbox, stamp, 97) // 损坏的索引时间戳不能改变视频 97 的正确排序。
 
 		var cursor *TimeCursor
 		for i, want := range [][]uint{{110, 105}, {100, 99}, {98, 97}} {
@@ -1044,7 +1044,7 @@ func TestFeedBackpressureMySQL(t *testing.T) {
 	var sqlEntries atomic.Int32
 	if err := db.Callback().Query().Before("gorm:query").Register("test:hold_feed_reads", func(tx *gorm.DB) {
 		if tx.Statement.Table != "videos" {
-			return // The Following relation query can still run during a Redis outage.
+			return // Redis 故障期间仍允许查询关注关系。
 		}
 		sqlEntries.Add(1)
 		entered <- struct{}{}

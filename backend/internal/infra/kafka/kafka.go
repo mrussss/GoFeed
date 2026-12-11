@@ -44,6 +44,7 @@ func NewProducer(brokers []string) (*Producer, error) {
 
 func (p *Producer) Close() { p.client.Close() }
 
+// VideoKey 用固定宽度的大端编码生成消息键，生产者和消费者据此计算同一视频的分区。
 func VideoKey(id uint) []byte {
 	key := make([]byte, 8)
 	binary.BigEndian.PutUint64(key, uint64(id))
@@ -144,6 +145,7 @@ func consume(ctx context.Context, brokers []string, topic, group string, size in
 			continue
 		}
 
+		// 持有当前分区分配，直到本批处理和位点提交结束，再允许组重新分配分区。
 		batchCtx, cancel := context.WithTimeout(ctx, 40*time.Second)
 		err := applyAndCommit(batchCtx, client, records, handle)
 		cancel()
@@ -155,6 +157,8 @@ func consume(ctx context.Context, brokers []string, topic, group string, size in
 	return ctx.Err()
 }
 
+// applyAndCommit 保留分区内的拉取顺序，同时处理不同分区。
+// 只要有一个分区处理失败，就不提交本轮位点，已成功处理的记录也可能重放。
 func applyAndCommit(ctx context.Context, client *kgo.Client, records []*kgo.Record, handle Handler) error {
 	partitions := make(map[int32][]*kgo.Record)
 	for _, record := range records {

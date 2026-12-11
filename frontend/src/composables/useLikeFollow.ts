@@ -50,7 +50,7 @@ export function useLikeFollow(needLogin: () => void) {
           liked: pending.intent.desired_liked,
           count: Math.max(0, pending.beforeCount + (pending.intent.desired_liked ? 1 : -1)),
         }
-      } catch { /* new writes fail visibly if local persistence is unavailable */ }
+      } catch { /* 本地持久化不可用时，用户发起新操作会收到明确的错误提示。 */ }
     }
     // 命令受理后短暂保留乐观状态，之后由新查询同步服务端结果。
     // 受理结果仍未知的命令保留原 request_id，直至重试得到明确结果。
@@ -103,7 +103,7 @@ export function useLikeFollow(needLogin: () => void) {
         if (definite && !wasUncertain) {
           // 同步监听器运行期间保留回滚状态，避免从持久化数据恢复已经拒绝的乐观操作。
           displays[key] = { liked: pending.beforeLiked, count: pending.beforeCount, acceptedAt: Date.now() }
-          try { localStorage.removeItem(key) } catch { /* keep unresolved on disk */ }
+          try { localStorage.removeItem(key) } catch { /* 删除失败时，待确认请求仍保留在本地存储。 */ }
           if (auth.claims?.account_id === accountId) protectLike(item)
         }
         // 网络错误、5xx 或先前结果未知时保留待处理请求，下次点击继续重试同一请求。

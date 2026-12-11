@@ -100,6 +100,7 @@ func (h *SSEHub) SSERequireAuth() gin.HandlerFunc {
 	}
 }
 
+// SSEHandler 随请求上下文结束而退订。连接空闲时发送心跳并刷新响应缓冲区。
 func (h *SSEHub) SSEHandler(c *gin.Context) {
 	userID, ok := sseAccountID(c)
 	if !ok {

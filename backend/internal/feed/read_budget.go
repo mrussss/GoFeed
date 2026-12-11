@@ -14,6 +14,7 @@ const (
 
 var ErrFeedReadOverloaded = errors.New("feed read overloaded")
 
+// feedReadBudget 分别限制执行中和排队中的回源查询，防止 Redis 故障耗尽 MySQL 连接池。
 type feedReadBudget struct {
 	active  chan struct{}
 	waiting chan struct{}

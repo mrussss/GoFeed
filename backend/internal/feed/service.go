@@ -32,6 +32,7 @@ func NewFeedService(repo *FeedRepository, likeRepo likeReader, socialRepo follow
 	return &FeedService{repo: repo, likeRepo: likeRepo, socialRepo: socialRepo, rediscache: rediscache, localcache: cache.New(3*time.Second, 5*time.Second), reads: newFeedReadBudget()}
 }
 
+// buildTimePage 用多读的一条判断是否还有下一页，游标取自本页实际返回的最后一条。
 func (f *FeedService) buildTimePage(ctx context.Context, videos []*video.Video, limit int, viewerAccountID uint) (ListLatestResponse, error) {
 	page := ListLatestResponse{HasMore: len(videos) > limit}
 	videos = videos[:min(len(videos), limit)]
@@ -48,7 +49,7 @@ func (f *FeedService) buildTimePage(ctx context.Context, videos []*video.Video, 
 	return page, nil
 }
 
-// 按照点赞数查询视频
+// buildFeedVideos 保留候选顺序，并为登录用户批量补齐点赞状态。
 func (f *FeedService) buildFeedVideos(ctx context.Context, videos []*video.Video, viewerAccountID uint) ([]FeedVideoItem, error) {
 	feedVideos := make([]FeedVideoItem, 0, len(videos))
 	var likedMap map[uint]bool

@@ -59,15 +59,15 @@ func TestLikeBatchCountCorrectness(t *testing.T) {
 	second := []like.LikeCommand{
 		makeCommand(1, 1, "unlike", false),
 		makeCommand(2, 2, "like", true),
-		first[0],                         // The old request replay must be dropped before coalescing.
-		makeCommand(1, 2, "like", false), // Same scoped request ID but conflicting video.
+		first[0],                         // 合并同一关系的操作前先过滤重放的旧请求。
+		makeCommand(1, 2, "like", false), // 同一账号复用了请求标识，但视频不同。
 		makeCommand(1, 9999, "missing", true),
 		makeCommand(2, 1, "like-other", true),
 		makeCommand(4, 3, "like", true),
 	}
 	third := []like.LikeCommand{
 		makeCommand(2, 1, "unlike-other", false),
-		makeCommand(3, 1, "like", true), // Batch net delta zero for video 1.
+		makeCommand(3, 1, "like", true), // 本批对视频 1 的计数净变化为零。
 		makeCommand(1, 2, "unlike-other", false),
 		makeCommand(4, 3, "unlike", false),
 	}

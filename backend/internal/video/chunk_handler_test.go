@@ -21,7 +21,7 @@ import (
 	goredis "github.com/redis/go-redis/v9"
 )
 
-// ── helpers ──
+// 测试辅助函数
 
 const testAccountID uint = 1
 
@@ -186,7 +186,7 @@ func readMergedFile(t *testing.T, resp map[string]interface{}) []byte {
 	return data
 }
 
-// ── tests ──
+// 分片上传回归用例
 
 func TestFullChunkUploadFlow(t *testing.T) {
 	h, cleanup := setupTestEnv(t)

@@ -17,6 +17,7 @@ import (
 	"gorm.io/gorm"
 )
 
+// ConsumeVideoEvents 校验事件和分区。无效消息隔离成功后可跳过，投影失败则留待重放。
 func ConsumeVideoEvents(ctx context.Context, brokers []string, producer *kafka.Producer, group string, apply func(context.Context, video.Event) error) {
 	kafka.Consume(ctx, brokers, kafka.VideoEvents, group, kafka.Partitions, 0, func(ctx context.Context, records []*kgo.Record) error {
 		for _, record := range records {
@@ -70,6 +71,8 @@ func NewFollowingIndex(db *gorm.DB, cache *rediscache.Client, cfg config.Followi
 	return &FollowingIndex{db: db, cache: cache, followers: social.NewSocialRepository(db), config: cfg}
 }
 
+// Apply 把每条发布事件写入作者时间线，仅对推送模式扫描粉丝并更新活跃收件箱。
+// 同一事件已写入的成员可以重复写入，某页失败后可从头重放。
 func (f *FollowingIndex) Apply(ctx context.Context, event video.Event) error {
 	member, _ := feedindex.FollowingMember(event.CreatedMS, event.VideoID)
 	if event.Type == video.EventDeleted {

@@ -10,32 +10,32 @@ data/
 !/docs/perf-evidence/
 
 #
-# Binaries for programs and plugins
+# 应用和插件的二进制文件
 *.exe
 *.exe~
 *.dll
 *.so
 *.dylib
 
-# Test binary, built with `go test -c`
+# 由 `go test -c` 生成的测试二进制文件
 *.test
 
-# Code coverage profiles and other test artifacts
+# 覆盖率报告和其他测试产物
 *.out
 coverage.*
 *.coverprofile
 profile.cov
 
-# Dependency directories (remove the comment below to include it)
+# 依赖目录，取消下一行的注释后启用忽略规则
 # vendor/
 
-# Go workspace file
+# Go 工作区文件
 go.work
 go.work.sum
 
-# env file
+# 本地环境变量文件
 .env
 
-# Editor/IDE
+# 编辑器和 IDE 配置
 .idea/
 .vscode/

@@ -115,6 +115,8 @@ type feedSource struct {
 	truncated string
 }
 
+// readFeedCandidates 在已读候选足以确定结果时返回可用标记。
+// 索引缺失、裁剪边界影响本页或补拉次数耗尽时，由调用方改用其他读路径。
 func (f *FeedService) readFeedCandidates(ctx context.Context, authors map[uint]struct{}, sources []feedSource, before string, count int, since int64) ([]*video.Video, bool, error) {
 	ranges := make([]rediscache.FeedRange, len(sources))
 	pending := make([]int, len(sources))
@@ -187,6 +189,7 @@ func (f *FeedService) readFeedCandidates(ctx context.Context, authors map[uint]s
 		pending = pending[:0]
 		var frontier string
 		for i, source := range sources {
+			// 裁掉的候选若可能进入本页，继续向下读 Redis 也找不回这些候选。
 			if source.truncated >= minMember && (boundary == "" || source.truncated >= boundary) {
 				return nil, false, nil
 			}

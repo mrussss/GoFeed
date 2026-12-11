@@ -70,7 +70,7 @@ func SoftJWTAuth(accountRepo *account.AccountRepository, cache *rediscache.Clien
 func check(c *gin.Context, claims *auth.Claims, tokenString string, accountRepo *account.AccountRepository, cache *rediscache.Client) {
 	key := cache.Key("account:%d", claims.AccountID)
 
-	// 先查 Redis
+	// Redis 命中后直接比对当前会话令牌，避免每次鉴权都访问 MySQL。
 	if cache != nil {
 		cacheCtx, cancel := context.WithTimeout(c.Request.Context(), 50*time.Millisecond)
 		defer cancel()
@@ -102,7 +102,7 @@ func check(c *gin.Context, claims *auth.Claims, tokenString string, accountRepo 
 		return
 	}
 
-	// Redis 故障/未启用：查 DB 兜底
+	// 允许回源的路由用 MySQL 校验令牌，再尝试回填 Redis 会话。
 	accountInfo, err := accountRepo.FindByID(c.Request.Context(), claims.AccountID)
 	if err != nil || accountInfo.Token == "" || accountInfo.Token != tokenString {
 		c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "token has been revoked"})

@@ -12,6 +12,7 @@ export function useVideoFeed() {
   const { protectLike } = useLikeFollow(() => {})
   const tab = ref<TabKey>('recommend')
 
+  // 各标签页独立保存列表和游标，切换标签页后可以接着翻页。
   const recommend = reactive({
     items: [] as FeedVideoItem[],
     loading: false, error: '',
@@ -122,6 +123,7 @@ export function useVideoFeed() {
     if (tab.value === 'following' && following.hasMore) await loadFollowing(false)
   }
 
+  // 切换账号时清空旧列表。各加载函数也会校验响应所属账号，避免旧请求覆盖新列表。
   watch(() => auth.claims?.account_id, () => {
     recommend.items = []; hot.items = []; following.items = []
     void ensureTabLoaded()

@@ -85,6 +85,8 @@ func decodeKafkaLike(record *kgo.Record) (LikeCommand, error) {
 
 var likeCacheDeleteFailures = expvar.NewInt("gofeed_like_cache_delete_failures")
 
+// invalidateLikeCaches 在 MySQL 提交后尽力清理详情和实体缓存。
+// 清理失败时记录指标并继续提交 Kafka 位点，残留值由缓存有效期淘汰。
 func invalidateLikeCaches(ctx context.Context, cache *rediscache.Client, changed []uint) {
 	if cache == nil || len(changed) == 0 {
 		return

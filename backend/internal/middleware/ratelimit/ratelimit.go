@@ -14,6 +14,7 @@ import (
 
 type KeyFunc func(*gin.Context) (string, bool)
 
+// Limit 按接口和请求主体隔离计数。Redis 计数失败时放行，避免限流依赖故障阻断接口。
 func Limit(
 	cache *rediscache.Client,
 	keyPrefix string,

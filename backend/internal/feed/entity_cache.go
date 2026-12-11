@@ -15,6 +15,8 @@ const (
 	videoRedisTTL = 60 * time.Second
 )
 
+// GetVideoByIDs 依次查进程内缓存、Redis 和 MySQL，最后按调用方给出的 ID 顺序组装结果。
+// Redis 批量读取失败时，将未命中项交给受并发额度限制的 MySQL 路径。
 func (f *FeedService) GetVideoByIDs(ctx context.Context, videoIDs []uint) ([]*video.Video, error) {
 	videos := make(map[uint]*video.Video, len(videoIDs))
 	seen := make(map[uint]struct{}, len(videoIDs))
@@ -41,6 +43,7 @@ func (f *FeedService) GetVideoByIDs(ctx context.Context, videoIDs []uint) ([]*vi
 		// 按 ID 集合合并回源，同一批 ID 的不同排列共享查询。
 		slices.Sort(missing)
 		key := fmt.Sprint("sf:entities:", missing)
+		// 共享查询使用发起者的上下文。其他请求可以停止等待，但不会取消正在执行的查询。
 		flight := f.requestGroup.DoChan(key, func() (interface{}, error) {
 			return f.loadVideoBatch(ctx, missing)
 		})

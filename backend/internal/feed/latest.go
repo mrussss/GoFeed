@@ -37,6 +37,7 @@ func (f *FeedService) latestCandidates(ctx context.Context, count int, cursor *T
 		return f.latestFromMySQL(ctx, count, cursor)
 	}
 
+	// 首屏读到空时间线时合并重建请求，避免并发请求各自从 MySQL 加载整段时间线。
 	if len(members) == 0 && cursor == nil {
 		flight := f.requestGroup.DoChan(timelineKey, func() (interface{}, error) {
 			videos, err := f.latestFromMySQL(ctx, feedindex.GlobalTimelineLimit, nil)
@@ -82,6 +83,7 @@ func (f *FeedService) latestCandidates(ctx context.Context, count int, cursor *T
 		}
 		ids[i], timestamps[i] = id, at
 	}
+	// 时间线和视频实体缓存可能还留有旧数据。先检查删除标记，再读取实体。
 	tombstoneCtx, cancelTombstones := context.WithTimeout(ctx, 50*time.Millisecond)
 	deleted, ready, err := f.rediscache.CheckFeedSet(tombstoneCtx, feedindex.DeletedVideosKey, ids)
 	cancelTombstones()

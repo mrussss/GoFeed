@@ -1,6 +1,7 @@
 package video
 
-const ChunkSize = 5 << 20 // 5 MB
+// ChunkSize 是标准分片大小（5 MiB）。最后一个分片可以更短。
+const ChunkSize = 5 << 20
 
 type ChunkUploadSession struct {
 	UploadID     string `json:"upload_id"`

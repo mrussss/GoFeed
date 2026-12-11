@@ -265,9 +265,9 @@ func TestKafkaPipeline(t *testing.T) {
 	})
 	cacheFault.enabled.Store(true)
 	accept("new", target, false)
-	accept("initial", target, true) // Retried old request has the higher offset.
-	accept("new", target, true)     // Original parameters win a protocol conflict.
-	accept("missing", ids[4], true) // Deleted video receives a terminal result.
+	accept("initial", target, true) // 旧请求重试后的位点更靠后。
+	accept("new", target, true)     // 请求标识重复且参数冲突时，沿用首次记录的参数。
+	accept("missing", ids[4], true) // 视频已删除时记录最终处理结果。
 	eventually(t, func() bool {
 		var n int64
 		conn.Model(&like.LikeRequestDedup{}).Where("account_id = ?", viewer).Count(&n)

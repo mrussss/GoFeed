@@ -34,6 +34,7 @@ func (h *ChunkUploadHandler) sessionKey(uploadID string) string {
 	return h.cache.Key("chunk_upload:%s", uploadID)
 }
 
+// hashKey 按账号和文件摘要定位续传会话。同一文件在不同账号下使用不同的会话索引。
 func (h *ChunkUploadHandler) hashKey(accountID uint, fileHash string) string {
 	return h.cache.Key("chunk_upload_hash:%d:%s", accountID, fileHash)
 }
@@ -221,6 +222,7 @@ func (h *ChunkUploadHandler) UploadChunk(c *gin.Context) {
 		return
 	}
 
+	// 分片写入成功后才标记已上传，会话更新失败时，客户端仍可重试该分片。
 	session.UploadedBits[req.ChunkIndex] = true
 	if err := h.saveSession(c.Request.Context(), session); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to update session"})
@@ -337,6 +339,7 @@ func (h *ChunkUploadHandler) CompleteChunkUpload(c *gin.Context) {
 	defer finalFile.Close()
 
 	tmpDir := filepath.Join(".run", "uploads", "tmp", req.UploadID)
+	// 按分片编号拼接原始内容。若本地文件缺失或读取失败，则删除未完成的输出文件。
 	for i := 0; i < session.TotalChunks; i++ {
 		chunkPath := filepath.Join(tmpDir, fmt.Sprintf("%d", i))
 		cf, err := os.Open(chunkPath)

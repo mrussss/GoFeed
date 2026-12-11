@@ -18,6 +18,7 @@ type ApiErrorBody = { error?: string }
 const API_BASE = (import.meta.env.VITE_API_BASE as string | undefined) ?? '/api'
 
 let isRefreshing = false
+// 并发请求遇到令牌过期时共享一次刷新，避免多次请求同时更新会话。
 let refreshPromise: Promise<string | null> | null = null
 
 async function tryRefresh(): Promise<string | null> {
@@ -35,6 +36,7 @@ async function tryRefresh(): Promise<string | null> {
       })
       if (!res.ok) { if (auth.token === refreshAccountToken) auth.clearTokens(); return null }
       const data = await res.json()
+      // 刷新期间可能切换账号，丢弃属于旧会话的响应。
       if (auth.token !== refreshAccountToken) return null
       auth.setToken(data.token)
       return data.token as string
