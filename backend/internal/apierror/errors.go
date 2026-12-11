@@ -14,6 +14,13 @@ var (
 	ErrValidation   = errors.New("validation error")
 )
 
+type validationError string
+
+func (err validationError) Error() string { return string(err) }
+func (err validationError) Unwrap() error { return ErrValidation }
+
+func Invalid(message string) error { return validationError(message) }
+
 func ClassifyHTTPStatus(err error) int {
 	switch {
 	case err == nil:

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mrussss/GoFeed/backend/internal/apierror"
 	"github.com/mrussss/GoFeed/backend/internal/auth"
 	rediscache "github.com/mrussss/GoFeed/backend/internal/infra/redis"
 
@@ -38,6 +39,10 @@ func (as *AccountService) CreateAccount(ctx context.Context, account *Account) e
 	}
 	account.Password = string(passwordHash)
 	if err := as.accountRepository.CreateAccount(ctx, account); err != nil {
+		var mysqlErr *mysql.MySQLError
+		if errors.As(err, &mysqlErr) && mysqlErr.Number == 1062 {
+			return ErrUsernameTaken
+		}
 		return err
 	}
 	return nil
@@ -196,7 +201,7 @@ func (as *AccountService) UpdateProfile(ctx context.Context, accountID uint, req
 		updates["avatar_url"] = strings.TrimSpace(req.AvatarURL)
 	}
 	if len(updates) == 0 {
-		return errors.New("nothing to update")
+		return apierror.Invalid("nothing to update")
 	}
 	return as.accountRepository.UpdateFields(ctx, accountID, updates)
 }

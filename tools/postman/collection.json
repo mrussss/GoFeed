@@ -2,7 +2,7 @@
   "info": {
     "name": "FeedSystem API (All-in-One)",
     "_postman_id": "1a41aef7-6f8a-4bc4-8f55-0c6b12b930d2",
-    "description": "Manual examples for account, social, video, like, comment and Feed routes.\n\nSuggested run order:\n1) Account/Register\n2) Account/Login (auto-saves jwt_token)\n3) Account/Find By Username (auto-saves accountId)\n4) Social/* (optional)\n5) Video/Publish (auto-saves videoId)\n6) Like/* (optional)\n7) Feed/* (optional; copy next fields for pagination)\n\nNotes:\n- JWT protected endpoints require Authorization: Bearer {{jwt_token}}.\n- Like writes return 202 for durable acceptance, not applied state. Keep request IDs for retries; clear likeRequestId/unlikeRequestId only for a new operation (including account/video changes). Read counts via /video/getDetail.\n- Pagination vars:\n  - /feed/listLatest: use next_time (Unix milliseconds) and next_id_before together\n  - /feed/listLikesCount: response.next_likes_count_before/next_id_before -> feedLikesCountBefore/feedLikesIDBefore",
+    "description": "Manual examples for account, social, video, like, comment and Feed routes.\n\nSuggested run order:\n1) Account/Register\n2) Account/Login (auto-saves jwt_token)\n3) Account/Find By Username (auto-saves accountId)\n4) Social/* (optional)\n5) Video/Publish (auto-saves videoId)\n6) Like/* (optional)\n7) Feed/* (for following, log in as a different account that follows the publisher and wait for Worker projection)\n\nNotes:\n- JWT protected endpoints require Authorization: Bearer {{jwt_token}}.\n- Like writes return 202 for durable acceptance, not applied state. Keep request IDs for retries; clear likeRequestId/unlikeRequestId only for a new operation (including account/video changes). Read counts via /video/getDetail.\n- Pagination vars:\n  - /feed/listLatest: use next_time (Unix milliseconds) and next_id_before together\n  - /feed/listLikesCount: response.next_likes_count_before/next_id_before -> feedLikesCountBefore/feedLikesIDBefore",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "event": [
@@ -27,7 +27,6 @@
           "ensure(\"videoId\", \"1\");",
           "ensure(\"likeRequestId\", pm.variables.replaceIn(\"{{$guid}}\").replace(/-/g, \"\"));",
           "ensure(\"unlikeRequestId\", pm.variables.replaceIn(\"{{$guid}}\").replace(/-/g, \"\"));",
-          "ensure(\"publishedVideoId\", \"\");",
           "ensure(\"feedLimit\", \"10\");",
           "ensure(\"feedLatestTime\", \"0\");",
           "ensure(\"feedLatestIDBefore\", \"0\");",
@@ -364,7 +363,6 @@
                   "let json = {};",
                   "try { json = pm.response.json(); } catch (e) {}",
                   "if (json && json.id) pm.collectionVariables.set(\"videoId\", String(json.id));",
-                  "if (json && json.id) pm.collectionVariables.set(\"publishedVideoId\", String(json.id));",
                   "if (json && json.author_id) pm.collectionVariables.set(\"authorId\", String(json.author_id));",
                   "pm.test(\"Publish returns id\", function () {",
                   "  pm.expect(json).to.have.property(\"id\");",
@@ -558,12 +556,6 @@
                   "  pm.expect(json.video_list).to.be.an(\"array\");",
                   "  pm.expect(json).to.have.property(\"next_time\");",
                   "  pm.expect(json).to.have.property(\"has_more\");",
-                  "});",
-                  "pm.test(\"ListByFollowing contains published video (if any)\", function () {",
-                  "  const publishedVideoId = pm.collectionVariables.get(\"publishedVideoId\");",
-                  "  if (!publishedVideoId) return;",
-                  "  const ids = (json.video_list || []).map(x => String(x && x.id));",
-                  "  pm.expect(ids).to.include(String(publishedVideoId));",
                   "});"
                 ]
               }
@@ -670,7 +662,6 @@
     { "key": "vloggerId", "value": "" },
     { "key": "authorId", "value": "" },
     { "key": "videoId", "value": "" },
-    { "key": "publishedVideoId", "value": "" },
     { "key": "feedLimit", "value": "10" },
     { "key": "feedLatestTime", "value": "0" },
     { "key": "feedLatestIDBefore", "value": "0" },

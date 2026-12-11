@@ -1,7 +1,9 @@
 package db
 
 import (
+	"log"
 	"net"
+	"os"
 	"strconv"
 	"time"
 
@@ -16,6 +18,7 @@ import (
 	"github.com/go-sql-driver/mysql"
 	gormmysql "gorm.io/driver/mysql"
 	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
 )
 
 func NewDB(dbcfg config.DatabaseConfig) (*gorm.DB, error) {
@@ -28,7 +31,13 @@ func NewDB(dbcfg config.DatabaseConfig) (*gorm.DB, error) {
 	dsn.Params = map[string]string{"charset": "utf8mb4"}
 	dsn.ParseTime = true
 	dsn.Loc = time.Local
-	db, err := gorm.Open(gormmysql.New(gormmysql.Config{DSNConfig: dsn}), &gorm.Config{})
+	db, err := gorm.Open(gormmysql.New(gormmysql.Config{DSNConfig: dsn}), &gorm.Config{
+		Logger: logger.New(log.New(os.Stderr, "", log.LstdFlags), logger.Config{
+			SlowThreshold:        200 * time.Millisecond,
+			LogLevel:             logger.Warn,
+			ParameterizedQueries: true,
+		}),
+	})
 	if err != nil {
 		return nil, err
 	}

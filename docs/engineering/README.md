@@ -15,7 +15,7 @@
 
 - 登录、注册、改密和常规业务限流在 Redis 故障时放行。改密独立限流为每 IP 每分钟 10 次，仍需提供旧密码。若面向外部流量部署，可在入口代理部署独立限流。
 - 登录失败统一返回 `401` 和凭据错误。改密在同一条 MySQL 更新中写入新密码并撤销数据库中的访问与刷新会话，随后尝试清理 Redis 会话。若 Redis 清理失败，已缓存的旧访问令牌仍受 JWT 的 15 分钟期限限制；刷新会校验 MySQL 会话。
-- 点赞写入只从 Redis 核对会话。Redis 不可用时返回 `503`，缓存未命中时返回 `401`，客户端可尝试刷新会话。普通鉴权路径可用 MySQL 回源。 [鉴权实现](../../backend/internal/middleware/jwt/jwt.go) · [限流实现](../../backend/internal/middleware/ratelimit/ratelimit.go)
+- 点赞写入只从 Redis 核对会话。Redis 不可用时返回 `503`，缓存未命中时返回 `401`，客户端可尝试刷新会话。普通鉴权路径可用 MySQL 回源。通知入口在请求建立时核对会话，已有 SSE 连接在断开或服务关闭时退订。SSE 支持 Authorization 请求头，也兼容旧版查询参数。 [鉴权实现](../../backend/internal/middleware/jwt/jwt.go) · [限流实现](../../backend/internal/middleware/ratelimit/ratelimit.go)
 
 ## 🚦 Feed 回源与过载保护
 

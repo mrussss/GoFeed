@@ -29,13 +29,13 @@ func (h *SocialHandler) Follow(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "vlogger_id is required"})
 		return
 	}
-	FollowerID, err := jwt.GetAccountID(c)
+	followerID, err := jwt.GetAccountID(c)
 	if err != nil {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": err.Error()})
 		return
 	}
 	social := &Social{
-		FollowerID: FollowerID,
+		FollowerID: followerID,
 		VloggerID:  req.VloggerID,
 	}
 	if err := h.service.Follow(c.Request.Context(), social); err != nil {
@@ -59,13 +59,13 @@ func (h *SocialHandler) Unfollow(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "vlogger_id is required"})
 		return
 	}
-	FollowerID, err := jwt.GetAccountID(c)
+	followerID, err := jwt.GetAccountID(c)
 	if err != nil {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": err.Error()})
 		return
 	}
 	social := &Social{
-		FollowerID: FollowerID,
+		FollowerID: followerID,
 		VloggerID:  req.VloggerID,
 	}
 	if err := h.service.Unfollow(c.Request.Context(), social); err != nil {

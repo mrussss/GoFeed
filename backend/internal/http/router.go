@@ -3,6 +3,7 @@ package http
 import (
 	"context"
 	"log"
+	"strings"
 	"time"
 
 	"github.com/mrussss/GoFeed/backend/internal/account"
@@ -24,7 +25,8 @@ import (
 )
 
 func NewRouter(db *gorm.DB, cache *rediscache.Client, producer *kafka.Producer, hub *notification.SSEHub, followingFeed config.FollowingFeedConfig) *gin.Engine {
-	r := gin.Default()
+	r := gin.New()
+	r.Use(normalizeNotificationToken, gin.Logger(), gin.Recovery())
 	if err := r.SetTrustedProxies(nil); err != nil {
 		log.Printf("SetTrustedProxies failed: %v", err)
 	}
@@ -165,7 +167,7 @@ func NewRouter(db *gorm.DB, cache *rediscache.Client, producer *kafka.Producer, 
 		protectedMessageGroup.POST("/list", messageHandler.List)
 	}
 	notifGroup := r.Group("/notification")
-	notifGroup.Use(hub.SSERequireAuth())
+	notifGroup.Use(jwt.JWTAuth(accountRepository, cache))
 	hub.RegisterRoutes(notifGroup)
 
 	return r
@@ -214,4 +216,23 @@ func profileHandler(accounts *account.AccountService, videos *video.VideoReposit
 			FollowerCount: followerCount, VloggerCount: vloggerCount,
 		})
 	}
+}
+
+// normalizeNotificationToken 兼容原通知入口的查询令牌和裸令牌，并避免把查询令牌写入 Gin 日志。
+func normalizeNotificationToken(c *gin.Context) {
+	if strings.HasPrefix(c.Request.URL.Path, "/notification/") {
+		query := c.Request.URL.Query()
+		if query.Has("token") {
+			if token := query.Get("token"); token != "" {
+				c.Request.Header.Set("Authorization", "Bearer "+token)
+			}
+			query.Del("token")
+			c.Request.URL.RawQuery = query.Encode()
+			c.Request.RequestURI = c.Request.URL.RequestURI()
+		}
+		if token := c.GetHeader("Authorization"); token != "" && !strings.Contains(token, " ") {
+			c.Request.Header.Set("Authorization", "Bearer "+token)
+		}
+	}
+	c.Next()
 }

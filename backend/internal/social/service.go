@@ -2,11 +2,11 @@ package social
 
 import (
 	"context"
-	"errors"
 	"log"
 	"time"
 
 	"github.com/mrussss/GoFeed/backend/internal/account"
+	"github.com/mrussss/GoFeed/backend/internal/apierror"
 	"github.com/mrussss/GoFeed/backend/internal/feedindex"
 	rediscache "github.com/mrussss/GoFeed/backend/internal/infra/redis"
 )
@@ -51,7 +51,7 @@ func (s *SocialService) Follow(ctx context.Context, social *Social) error {
 		return err
 	}
 	if social.FollowerID == social.VloggerID {
-		return errors.New("can not follow self")
+		return apierror.Invalid("can not follow self")
 	}
 
 	// 先写 DB，确保数据持久化

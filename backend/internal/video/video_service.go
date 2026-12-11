@@ -49,13 +49,13 @@ func (vs *VideoService) Publish(ctx context.Context, video *Video) error {
 	video.CoverURL = strings.TrimSpace(video.CoverURL)
 
 	if video.Title == "" {
-		return errors.New("title is required")
+		return apierror.Invalid("title is required")
 	}
 	if video.PlayURL == "" {
-		return errors.New("play url is required")
+		return apierror.Invalid("play url is required")
 	}
 	if video.CoverURL == "" {
-		return errors.New("cover url is required")
+		return apierror.Invalid("cover url is required")
 	}
 
 	// READ COMMITTED 让粉丝计数在取得作者锁后读取最新已提交快照。

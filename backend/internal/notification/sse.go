@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/mrussss/GoFeed/backend/internal/apierror"
-	"github.com/mrussss/GoFeed/backend/internal/auth"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -78,29 +77,6 @@ func sseAccountID(c *gin.Context) (uint, bool) {
 	return userID, ok && userID != 0
 }
 
-func (h *SSEHub) SSERequireAuth() gin.HandlerFunc {
-	return func(c *gin.Context) {
-		token := c.Query("token")
-		if token == "" {
-			token = c.GetHeader("Authorization")
-			if len(token) > 7 && token[:7] == "Bearer " {
-				token = token[7:]
-			}
-		}
-		if token == "" {
-			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "missing token"})
-			return
-		}
-		claims, err := auth.ParseToken(token)
-		if err != nil {
-			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "invalid token"})
-			return
-		}
-		c.Set("accountID", claims.AccountID)
-		c.Next()
-	}
-}
-
 // SSEHandler 随请求上下文结束而退订。连接空闲时发送心跳并刷新响应缓冲区。
 func (h *SSEHub) SSEHandler(c *gin.Context) {
 	userID, ok := sseAccountID(c)
@@ -111,15 +87,19 @@ func (h *SSEHub) SSEHandler(c *gin.Context) {
 
 	c.Writer.Header().Set("Content-Type", "text/event-stream")
 	c.Writer.Header().Set("Cache-Control", "no-cache")
-	c.Writer.Header().Set("Connection", "keep-alive")
-	c.Writer.WriteHeader(http.StatusOK)
-
+	c.Writer.Header().Set("X-Accel-Buffering", "no")
 	ch := h.Subscribe(userID)
 	defer h.Unsubscribe(userID, ch)
 
-	ctx := c.Request.Context()
-	flusher, _ := c.Writer.(http.Flusher)
+	// 立即发送响应头和首个 SSE 注释，代理与客户端可在没有待推送事件时确认连接。
+	if _, err := io.WriteString(c.Writer, ": connected\n\n"); err != nil {
+		return
+	}
+	c.Writer.Flush()
 
+	ctx := c.Request.Context()
+	heartbeat := time.NewTicker(30 * time.Second)
+	defer heartbeat.Stop()
 	for {
 		select {
 		case <-ctx.Done():
@@ -129,16 +109,15 @@ func (h *SSEHub) SSEHandler(c *gin.Context) {
 				return
 			}
 			b, _ := json.Marshal(n)
-			fmt.Fprintf(c.Writer, "data: %s\n\n", b)
-			if flusher != nil {
-				flusher.Flush()
+			if _, err := fmt.Fprintf(c.Writer, "data: %s\n\n", b); err != nil {
+				return
 			}
-		case <-time.After(30 * time.Second):
-			fmt.Fprintf(c.Writer, ": keepalive\n\n")
-			if flusher != nil {
-				flusher.Flush()
+		case <-heartbeat.C:
+			if _, err := io.WriteString(c.Writer, ": keepalive\n\n"); err != nil {
+				return
 			}
 		}
+		c.Writer.Flush()
 	}
 }
 

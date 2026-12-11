@@ -35,10 +35,10 @@ func (s *CommentService) Publish(ctx context.Context, comment *Comment) error {
 	comment.Username = strings.TrimSpace(comment.Username)
 	comment.Content = strings.TrimSpace(comment.Content)
 	if comment.VideoID == 0 || comment.AuthorID == 0 {
-		return errors.New("video_id and author_id are required")
+		return apierror.Invalid("video_id and author_id are required")
 	}
 	if comment.Content == "" {
-		return errors.New("content is required")
+		return apierror.Invalid("content is required")
 	}
 
 	exists, err := s.VideoRepository.IsExist(ctx, comment.VideoID)
@@ -86,7 +86,7 @@ func (s *CommentService) GetAll(ctx context.Context, videoID uint) ([]Comment, e
 		return nil, err
 	}
 	if !exists {
-		return nil, errors.New("video not found")
+		return nil, gorm.ErrRecordNotFound
 	}
 	return s.repo.GetAllComments(ctx, videoID)
 }

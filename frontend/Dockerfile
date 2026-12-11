@@ -2,10 +2,10 @@
 # 用 Vite 构建 Vue 前端，并由 Nginx 提供静态资源。
 #
 # 构建命令
-#   docker build -f frontend/Dockerfile -t feedsystem-frontend .
+#   docker build -f frontend/Dockerfile -t gofeed-frontend .
 #
 
-FROM node:24-alpine AS build
+FROM node:22-alpine AS build
 WORKDIR /src
 
 COPY frontend/package.json frontend/package-lock.json ./

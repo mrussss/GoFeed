@@ -15,6 +15,7 @@ import (
 	"github.com/mrussss/GoFeed/backend/internal/apierror"
 
 	"github.com/gin-gonic/gin"
+	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 )
 
@@ -35,7 +36,14 @@ func (h *AccountHandler) CreateAccount(c *gin.Context) {
 		Username: req.Username,
 		Password: req.Password,
 	}); err != nil {
-		apierror.Write(c, 500, err)
+		switch {
+		case errors.Is(err, bcrypt.ErrPasswordTooLong):
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		case errors.Is(err, ErrUsernameTaken):
+			c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
+		default:
+			apierror.Write(c, http.StatusInternalServerError, err)
+		}
 		return
 	}
 	c.JSON(200, gin.H{"message": "account created"})
@@ -55,7 +63,7 @@ func (h *AccountHandler) Rename(c *gin.Context) {
 	token, err := h.accountService.Rename(c.Request.Context(), accountID, req.NewUsername)
 	if err != nil {
 		if errors.Is(err, ErrNewUsernameRequired) {
-			apierror.Write(c, apierror.ClassifyHTTPStatus(err), err)
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 			return
 		}
 		if errors.Is(err, ErrUsernameTaken) {
@@ -150,12 +158,13 @@ func (h *AccountHandler) UploadAvatar(c *gin.Context) {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": err.Error()})
 		return
 	}
+	const maxSize = 10 << 20
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxSize+(1<<20))
 	f, err := c.FormFile("file")
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "missing file"})
 		return
 	}
-	const maxSize = 10 << 20
 	if f.Size <= 0 || f.Size > maxSize {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid file size"})
 		return
