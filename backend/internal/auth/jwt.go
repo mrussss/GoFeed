@@ -3,33 +3,32 @@ package auth
 import (
 	"crypto/rand"
 	"encoding/hex"
-	"errors"
+	"fmt"
 	"log"
 	"os"
+	"sync"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
 )
 
-var cachedSecret []byte
+// 签发和校验共用同一份进程密钥，开发环境并发首次访问也只生成一次。
+var jwtSecret = sync.OnceValues(func() ([]byte, error) {
+	if secret := os.Getenv("JWT_SECRET"); secret != "" {
+		return []byte(secret), nil
+	}
+	key := make([]byte, 32)
+	if _, err := rand.Read(key); err != nil {
+		return nil, fmt.Errorf("generate JWT secret: %w", err)
+	}
+	log.Print("未配置 JWT_SECRET，已生成临时密钥，重启后旧访问令牌失效")
+	return key, nil
+})
 
-func jwtSecret() []byte {
-	if cachedSecret != nil {
-		return cachedSecret
-	}
-	secret := os.Getenv("JWT_SECRET")
-	if secret == "" {
-		b := make([]byte, 32)
-		if _, err := rand.Read(b); err != nil {
-			log.Printf("FATAL: cannot generate JWT secret: %v", err)
-			cachedSecret = []byte("fallback-unsafe-key-change-me")
-			return cachedSecret
-		}
-		secret = hex.EncodeToString(b)
-		log.Printf("WARNING: JWT_SECRET not set, generated random key. All tokens invalid on restart.")
-	}
-	cachedSecret = []byte(secret)
-	return cachedSecret
+// InitJWT 在 API 启动时准备密钥，初始化失败时不接收请求。
+func InitJWT() error {
+	_, err := jwtSecret()
+	return err
 }
 
 type Claims struct {
@@ -39,6 +38,10 @@ type Claims struct {
 }
 
 func GenerateToken(accountID uint, username string) (string, error) {
+	key, err := jwtSecret()
+	if err != nil {
+		return "", err
+	}
 	now := time.Now()
 
 	claims := Claims{
@@ -53,7 +56,7 @@ func GenerateToken(accountID uint, username string) (string, error) {
 
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
 
-	return token.SignedString(jwtSecret())
+	return token.SignedString(key)
 }
 
 func GenerateRefreshToken(accountID uint) (string, error) {
@@ -68,12 +71,10 @@ func ParseToken(tokenString string) (*Claims, error) {
 	token, err := jwt.ParseWithClaims(
 		tokenString,
 		&Claims{},
-		func(token *jwt.Token) (interface{}, error) {
-			if token.Method == nil || token.Method.Alg() != jwt.SigningMethodHS256.Alg() {
-				return nil, errors.New("unexpected signing method")
-			}
-			return jwtSecret(), nil
+		func(*jwt.Token) (interface{}, error) {
+			return jwtSecret()
 		},
+		jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}),
 	)
 	if err != nil {
 		return nil, err
