@@ -3,8 +3,8 @@
 # 分别构建 API 与 Worker 镜像。
 #
 # 构建命令
-#   docker build -f backend/Dockerfile -t feedsystem-backend:api --target api .
-#   docker build -f backend/Dockerfile -t feedsystem-backend:worker --target worker .
+#   docker build -f backend/Dockerfile -t gofeed-backend:api --target api .
+#   docker build -f backend/Dockerfile -t gofeed-backend:worker --target worker .
 #
 
 ARG GO_VERSION=1.24.5

@@ -3,7 +3,7 @@ package feed
 import (
 	"context"
 	"encoding/json"
-	"feedsystem_video_go/internal/video"
+	"github.com/mrussss/GoFeed/backend/internal/video"
 	"fmt"
 	"log"
 	"slices"

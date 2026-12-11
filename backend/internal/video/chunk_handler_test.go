@@ -14,7 +14,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	rediscache "feedsystem_video_go/internal/infra/redis"
+	rediscache "github.com/mrussss/GoFeed/backend/internal/infra/redis"
 
 	"github.com/alicebob/miniredis/v2"
 	"github.com/gin-gonic/gin"

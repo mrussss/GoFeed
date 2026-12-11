@@ -1,12 +1,12 @@
 package like_test
 
 import (
-	"feedsystem_video_go/internal/db"
-	rediscache "feedsystem_video_go/internal/infra/redis"
+	"github.com/mrussss/GoFeed/backend/internal/db"
+	rediscache "github.com/mrussss/GoFeed/backend/internal/infra/redis"
 
 	"context"
 	"encoding/json"
-	"feedsystem_video_go/internal/like"
+	"github.com/mrussss/GoFeed/backend/internal/like"
 	"fmt"
 	"github.com/alicebob/miniredis/v2"
 	goredis "github.com/redis/go-redis/v9"
@@ -18,8 +18,8 @@ import (
 	"testing"
 	"time"
 
-	"feedsystem_video_go/internal/infra/kafka"
-	"feedsystem_video_go/internal/video"
+	"github.com/mrussss/GoFeed/backend/internal/infra/kafka"
+	"github.com/mrussss/GoFeed/backend/internal/video"
 
 	"github.com/twmb/franz-go/pkg/kerr"
 	"github.com/twmb/franz-go/pkg/kgo"

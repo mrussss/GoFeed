@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"feedsystem_video_go/internal/feedindex"
+	"github.com/mrussss/GoFeed/backend/internal/feedindex"
 
 	"github.com/alicebob/miniredis/v2"
 	goredis "github.com/redis/go-redis/v9"

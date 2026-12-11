@@ -9,10 +9,10 @@ import (
 	"strings"
 	"time"
 
-	"feedsystem_video_go/internal/apierror"
-	"feedsystem_video_go/internal/config"
-	"feedsystem_video_go/internal/feedindex"
-	rediscache "feedsystem_video_go/internal/infra/redis"
+	"github.com/mrussss/GoFeed/backend/internal/apierror"
+	"github.com/mrussss/GoFeed/backend/internal/config"
+	"github.com/mrussss/GoFeed/backend/internal/feedindex"
+	rediscache "github.com/mrussss/GoFeed/backend/internal/infra/redis"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"

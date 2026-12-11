@@ -2,8 +2,8 @@ package feed
 
 import (
 	"context"
-	"feedsystem_video_go/internal/social"
-	"feedsystem_video_go/internal/video"
+	"github.com/mrussss/GoFeed/backend/internal/social"
+	"github.com/mrussss/GoFeed/backend/internal/video"
 	"time"
 
 	"gorm.io/gorm"

@@ -1,6 +1,6 @@
 package feed
 
-import "feedsystem_video_go/internal/feedindex"
+import "github.com/mrussss/GoFeed/backend/internal/feedindex"
 
 const maxFollowingTimestamp = feedindex.MaxTimestamp
 

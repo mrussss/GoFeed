@@ -12,8 +12,8 @@ import (
 	"path/filepath"
 	"time"
 
-	rediscache "feedsystem_video_go/internal/infra/redis"
-	"feedsystem_video_go/internal/middleware/jwt"
+	rediscache "github.com/mrussss/GoFeed/backend/internal/infra/redis"
+	"github.com/mrussss/GoFeed/backend/internal/middleware/jwt"
 
 	"github.com/gin-gonic/gin"
 )

@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"feedsystem_video_go/internal/config"
-	"feedsystem_video_go/internal/db"
+	"github.com/mrussss/GoFeed/backend/internal/config"
+	"github.com/mrussss/GoFeed/backend/internal/db"
 
 	"github.com/go-sql-driver/mysql"
 	"gorm.io/gorm"

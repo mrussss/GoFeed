@@ -7,12 +7,12 @@ import (
 	"errors"
 	"fmt"
 
-	"feedsystem_video_go/internal/config"
-	"feedsystem_video_go/internal/feedindex"
-	"feedsystem_video_go/internal/infra/kafka"
-	rediscache "feedsystem_video_go/internal/infra/redis"
-	"feedsystem_video_go/internal/social"
-	"feedsystem_video_go/internal/video"
+	"github.com/mrussss/GoFeed/backend/internal/config"
+	"github.com/mrussss/GoFeed/backend/internal/feedindex"
+	"github.com/mrussss/GoFeed/backend/internal/infra/kafka"
+	rediscache "github.com/mrussss/GoFeed/backend/internal/infra/redis"
+	"github.com/mrussss/GoFeed/backend/internal/social"
+	"github.com/mrussss/GoFeed/backend/internal/video"
 	"github.com/twmb/franz-go/pkg/kgo"
 	"gorm.io/gorm"
 )

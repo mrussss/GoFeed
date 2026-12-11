@@ -5,8 +5,8 @@ import (
 	"errors"
 	"time"
 
-	"feedsystem_video_go/internal/feedindex"
-	rediscache "feedsystem_video_go/internal/infra/redis"
+	"github.com/mrussss/GoFeed/backend/internal/feedindex"
+	rediscache "github.com/mrussss/GoFeed/backend/internal/infra/redis"
 )
 
 // 更新视频流行度缓存

@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"feedsystem_video_go/internal/like"
+	"github.com/mrussss/GoFeed/backend/internal/like"
 	"fmt"
 	"math/rand"
 	"os"
@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"feedsystem_video_go/internal/infra/kafka"
-	rediscache "feedsystem_video_go/internal/infra/redis"
+	"github.com/mrussss/GoFeed/backend/internal/infra/kafka"
+	rediscache "github.com/mrussss/GoFeed/backend/internal/infra/redis"
 
 	goredis "github.com/redis/go-redis/v9"
 	"github.com/twmb/franz-go/pkg/kerr"

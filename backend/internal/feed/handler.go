@@ -2,8 +2,8 @@ package feed
 
 import (
 	"errors"
-	"feedsystem_video_go/internal/apierror"
-	"feedsystem_video_go/internal/middleware/jwt"
+	"github.com/mrussss/GoFeed/backend/internal/apierror"
+	"github.com/mrussss/GoFeed/backend/internal/middleware/jwt"
 	"net/http"
 	"time"
 

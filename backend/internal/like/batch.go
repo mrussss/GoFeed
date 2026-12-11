@@ -4,7 +4,7 @@ import (
 	"cmp"
 	"context"
 	"database/sql"
-	"feedsystem_video_go/internal/video"
+	"github.com/mrussss/GoFeed/backend/internal/video"
 	"log"
 	"slices"
 	"strings"

@@ -2,8 +2,8 @@ package feed
 
 import (
 	"context"
-	rediscache "feedsystem_video_go/internal/infra/redis"
-	"feedsystem_video_go/internal/video"
+	rediscache "github.com/mrussss/GoFeed/backend/internal/infra/redis"
+	"github.com/mrussss/GoFeed/backend/internal/video"
 	"time"
 
 	"github.com/patrickmn/go-cache"

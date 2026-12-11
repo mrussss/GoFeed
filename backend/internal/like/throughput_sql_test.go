@@ -3,7 +3,7 @@ package like_test
 import (
 	"context"
 	"database/sql"
-	"feedsystem_video_go/internal/like"
+	"github.com/mrussss/GoFeed/backend/internal/like"
 	"fmt"
 	"math"
 	"os"
@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"feedsystem_video_go/internal/video"
+	"github.com/mrussss/GoFeed/backend/internal/video"
 
 	mysqlDriver "github.com/go-sql-driver/mysql"
 	"gorm.io/driver/mysql"

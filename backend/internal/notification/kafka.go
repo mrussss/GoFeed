@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"time"
 
-	"feedsystem_video_go/internal/infra/kafka"
+	"github.com/mrussss/GoFeed/backend/internal/infra/kafka"
 
 	"github.com/twmb/franz-go/pkg/kgo"
 	"gorm.io/gorm"

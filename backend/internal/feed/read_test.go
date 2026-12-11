@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"feedsystem_video_go/internal/like"
+	"github.com/mrussss/GoFeed/backend/internal/like"
 	"fmt"
 	"net"
 	"net/http"
@@ -18,10 +18,10 @@ import (
 	"testing"
 	"time"
 
-	"feedsystem_video_go/internal/feedindex"
-	rediscache "feedsystem_video_go/internal/infra/redis"
-	"feedsystem_video_go/internal/social"
-	"feedsystem_video_go/internal/video"
+	"github.com/mrussss/GoFeed/backend/internal/feedindex"
+	rediscache "github.com/mrussss/GoFeed/backend/internal/infra/redis"
+	"github.com/mrussss/GoFeed/backend/internal/social"
+	"github.com/mrussss/GoFeed/backend/internal/video"
 
 	"github.com/alicebob/miniredis/v2"
 	"github.com/gin-gonic/gin"

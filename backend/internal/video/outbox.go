@@ -7,7 +7,7 @@ import (
 	"log"
 	"time"
 
-	"feedsystem_video_go/internal/infra/kafka"
+	"github.com/mrussss/GoFeed/backend/internal/infra/kafka"
 	"gorm.io/gorm"
 )
 

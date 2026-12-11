@@ -3,14 +3,14 @@ package notification
 import (
 	"encoding/json"
 	"errors"
-	"feedsystem_video_go/internal/apierror"
+	"github.com/mrussss/GoFeed/backend/internal/apierror"
 	"fmt"
 	"io"
 	"net/http"
 	"sync"
 	"time"
 
-	"feedsystem_video_go/internal/auth"
+	"github.com/mrussss/GoFeed/backend/internal/auth"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"

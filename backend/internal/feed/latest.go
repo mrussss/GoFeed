@@ -2,8 +2,8 @@ package feed
 
 import (
 	"context"
-	"feedsystem_video_go/internal/feedindex"
-	"feedsystem_video_go/internal/video"
+	"github.com/mrussss/GoFeed/backend/internal/feedindex"
+	"github.com/mrussss/GoFeed/backend/internal/video"
 	"github.com/redis/go-redis/v9"
 	"time"
 )

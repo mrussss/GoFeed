@@ -2,7 +2,7 @@ package redis
 
 import (
 	"context"
-	"feedsystem_video_go/internal/config"
+	"github.com/mrussss/GoFeed/backend/internal/config"
 	"net"
 	"strconv"
 	"testing"

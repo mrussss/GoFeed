@@ -2,7 +2,7 @@ package like_test
 
 import (
 	"context"
-	"feedsystem_video_go/internal/like"
+	"github.com/mrussss/GoFeed/backend/internal/like"
 	"fmt"
 	"os"
 	"reflect"
@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	rediscache "feedsystem_video_go/internal/infra/redis"
-	"feedsystem_video_go/internal/video"
+	rediscache "github.com/mrussss/GoFeed/backend/internal/infra/redis"
+	"github.com/mrussss/GoFeed/backend/internal/video"
 
 	goredis "github.com/redis/go-redis/v9"
 )

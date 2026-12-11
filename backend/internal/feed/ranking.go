@@ -3,8 +3,8 @@ package feed
 import (
 	"context"
 	"errors"
-	"feedsystem_video_go/internal/feedindex"
-	"feedsystem_video_go/internal/video"
+	"github.com/mrussss/GoFeed/backend/internal/feedindex"
+	"github.com/mrussss/GoFeed/backend/internal/video"
 	"fmt"
 	"math"
 	"time"

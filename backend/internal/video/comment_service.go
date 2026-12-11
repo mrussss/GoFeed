@@ -3,8 +3,8 @@ package video
 import (
 	"context"
 	"errors"
-	"feedsystem_video_go/internal/apierror"
-	rediscache "feedsystem_video_go/internal/infra/redis"
+	"github.com/mrussss/GoFeed/backend/internal/apierror"
+	rediscache "github.com/mrussss/GoFeed/backend/internal/infra/redis"
 	"log"
 	"regexp"
 	"strings"

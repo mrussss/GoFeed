@@ -3,7 +3,7 @@ package social
 import (
 	"context"
 	"errors"
-	"feedsystem_video_go/internal/account"
+	"github.com/mrussss/GoFeed/backend/internal/account"
 
 	mysql "github.com/go-sql-driver/mysql"
 	"gorm.io/gorm"

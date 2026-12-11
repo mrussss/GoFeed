@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"feedsystem_video_go/internal/feedindex"
+	"github.com/mrussss/GoFeed/backend/internal/feedindex"
 
 	redis "github.com/redis/go-redis/v9"
 )

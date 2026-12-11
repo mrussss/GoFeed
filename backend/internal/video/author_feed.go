@@ -5,9 +5,9 @@ import (
 	"errors"
 	"fmt"
 
-	"feedsystem_video_go/internal/account"
-	"feedsystem_video_go/internal/config"
-	"feedsystem_video_go/internal/social"
+	"github.com/mrussss/GoFeed/backend/internal/account"
+	"github.com/mrussss/GoFeed/backend/internal/config"
+	"github.com/mrussss/GoFeed/backend/internal/social"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"

@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"feedsystem_video_go/internal/config"
+	"github.com/mrussss/GoFeed/backend/internal/config"
 )
 
 func TestDistributionMode(t *testing.T) {

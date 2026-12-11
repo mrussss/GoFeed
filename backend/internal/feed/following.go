@@ -5,7 +5,7 @@ import (
 	"context"
 	"time"
 
-	"feedsystem_video_go/internal/video"
+	"github.com/mrussss/GoFeed/backend/internal/video"
 )
 
 func (f *FeedService) ListByFollowing(ctx context.Context, limit int, cursor *TimeCursor, viewerID uint) (ListByFollowingResponse, error) {

@@ -2,7 +2,7 @@ package integration_test
 
 import (
 	"context"
-	"feedsystem_video_go/internal/feed"
+	"github.com/mrussss/GoFeed/backend/internal/feed"
 	"fmt"
 	"math/rand"
 	"os"
@@ -11,10 +11,10 @@ import (
 	"testing"
 	"time"
 
-	"feedsystem_video_go/internal/config"
-	"feedsystem_video_go/internal/feedindex"
-	"feedsystem_video_go/internal/social"
-	"feedsystem_video_go/internal/video"
+	"github.com/mrussss/GoFeed/backend/internal/config"
+	"github.com/mrussss/GoFeed/backend/internal/feedindex"
+	"github.com/mrussss/GoFeed/backend/internal/social"
+	"github.com/mrussss/GoFeed/backend/internal/video"
 
 	goredis "github.com/redis/go-redis/v9"
 	"gorm.io/gorm/logger"

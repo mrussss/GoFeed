@@ -3,7 +3,7 @@ package like
 import (
 	"context"
 
-	"feedsystem_video_go/internal/video"
+	"github.com/mrussss/GoFeed/backend/internal/video"
 )
 
 type LikeService struct {

@@ -12,7 +12,7 @@ import (
 	"strconv"
 	"strings"
 
-	"feedsystem_video_go/internal/apierror"
+	"github.com/mrussss/GoFeed/backend/internal/apierror"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"

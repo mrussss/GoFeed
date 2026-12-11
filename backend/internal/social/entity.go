@@ -1,6 +1,6 @@
 package social
 
-import "feedsystem_video_go/internal/account"
+import "github.com/mrussss/GoFeed/backend/internal/account"
 
 type Social struct {
 	ID         uint `gorm:"primaryKey"`

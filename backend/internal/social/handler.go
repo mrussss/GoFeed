@@ -2,9 +2,9 @@ package social
 
 import (
 	"errors"
-	"feedsystem_video_go/internal/account"
-	"feedsystem_video_go/internal/apierror"
-	"feedsystem_video_go/internal/middleware/jwt"
+	"github.com/mrussss/GoFeed/backend/internal/account"
+	"github.com/mrussss/GoFeed/backend/internal/apierror"
+	"github.com/mrussss/GoFeed/backend/internal/middleware/jwt"
 	"net/http"
 
 	"github.com/gin-gonic/gin"

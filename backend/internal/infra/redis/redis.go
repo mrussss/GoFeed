@@ -5,7 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
-	"feedsystem_video_go/internal/config"
+	"github.com/mrussss/GoFeed/backend/internal/config"
 	"fmt"
 	"net"
 	"strconv"

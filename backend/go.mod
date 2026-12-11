@@ -1,4 +1,4 @@
-module feedsystem_video_go
+module github.com/mrussss/GoFeed/backend
 
 go 1.24.5
 

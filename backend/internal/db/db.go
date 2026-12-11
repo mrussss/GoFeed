@@ -1,13 +1,13 @@
 package db
 
 import (
-	"feedsystem_video_go/internal/account"
-	"feedsystem_video_go/internal/config"
-	"feedsystem_video_go/internal/like"
-	"feedsystem_video_go/internal/message"
-	"feedsystem_video_go/internal/notification"
-	"feedsystem_video_go/internal/social"
-	"feedsystem_video_go/internal/video"
+	"github.com/mrussss/GoFeed/backend/internal/account"
+	"github.com/mrussss/GoFeed/backend/internal/config"
+	"github.com/mrussss/GoFeed/backend/internal/like"
+	"github.com/mrussss/GoFeed/backend/internal/message"
+	"github.com/mrussss/GoFeed/backend/internal/notification"
+	"github.com/mrussss/GoFeed/backend/internal/social"
+	"github.com/mrussss/GoFeed/backend/internal/video"
 	"net"
 	"strconv"
 	"time"

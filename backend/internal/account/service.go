@@ -3,13 +3,13 @@ package account
 import (
 	"context"
 	"errors"
-	"feedsystem_video_go/internal/auth"
+	"github.com/mrussss/GoFeed/backend/internal/auth"
 	"log"
 	"strconv"
 	"strings"
 	"time"
 
-	rediscache "feedsystem_video_go/internal/infra/redis"
+	rediscache "github.com/mrussss/GoFeed/backend/internal/infra/redis"
 
 	"github.com/go-sql-driver/mysql"
 	"golang.org/x/crypto/bcrypt"

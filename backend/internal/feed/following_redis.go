@@ -5,9 +5,9 @@ import (
 	"encoding/json"
 	"time"
 
-	"feedsystem_video_go/internal/feedindex"
-	rediscache "feedsystem_video_go/internal/infra/redis"
-	"feedsystem_video_go/internal/video"
+	"github.com/mrussss/GoFeed/backend/internal/feedindex"
+	rediscache "github.com/mrussss/GoFeed/backend/internal/infra/redis"
+	"github.com/mrussss/GoFeed/backend/internal/video"
 )
 
 const (

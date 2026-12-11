@@ -3,9 +3,9 @@ package like
 import (
 	"encoding/json"
 	"errors"
-	"feedsystem_video_go/internal/apierror"
-	"feedsystem_video_go/internal/middleware/jwt"
-	"feedsystem_video_go/internal/video"
+	"github.com/mrussss/GoFeed/backend/internal/apierror"
+	"github.com/mrussss/GoFeed/backend/internal/middleware/jwt"
+	"github.com/mrussss/GoFeed/backend/internal/video"
 	"io"
 	"net/http"
 
