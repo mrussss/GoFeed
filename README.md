@@ -31,10 +31,15 @@ GoFeed 重做了关注流分发与读取、点赞异步写入和相应的故障�
 
 ## ✨ 主要功能
 
-- 🎥 **刷视频** · 首页支持沉浸式滚动播放，可切换推荐（最新作品）、关注和点赞榜，另有独立热榜页。后端提供按话题查询接口。
-- 📤 **发作品** · 上传视频和封面，大文件支持分片、校验、失败重试和断点续传。
-- 💬 **找创作者** · 从作品进入作者主页，关注、点赞、评论，也可以向关注或粉丝列表中的用户发私信。
-- 🔔 **接收通知** · 后端提供评论、`@提及` 和关注通知，支持查询未读数、标记已读和通过 SSE 接收事件。
+- **观看与互动** · 首页「推荐」按发布时间倒序排列，未启用个性化推荐。可切换到关注流，用滚轮、方向键或上下滑动切换作品，空格暂停，M 切换静音。详情页复用播放器、点赞、评论及分享。
+- **发现与搜索** · 发现页展示最新作品、热榜（累计互动热度）和点赞榜。搜索从 MySQL 查询视频、用户和话题，可进入话题流与作者主页。
+- **创作与管理** · 发布页支持 MP4 上传、分片续传、预览、选帧或上传封面、填写文案与话题。作者可以查看并删除自己的作品。
+- **消息与账号** · 通知中心支持未读数、标记已读与 SSE 重连。主页提供关注、粉丝和一对一文本私信入口，设置页可改名、换头像、编辑简介与改密。
+
+![首页播放实拍](docs/engineering/screens/home.jpg)
+![发现页实拍](docs/engineering/screens/discover.jpg)
+
+[评论展开](docs/engineering/screens/comments.jpg) · [搜索结果](docs/engineering/screens/search.jpg) · [作者主页](docs/engineering/screens/profile.jpg) · [发布工作台](docs/engineering/screens/studio.jpg) · [手机观看](docs/engineering/screens/mobile.jpg) · [画面来源与许可](tools/demo/credits.md)
 
 <a name="快速启动"></a>
 
@@ -60,7 +65,29 @@ MySQL、Redis、Kafka 和上传文件保存在各自的命名卷，停止服务�
 
 `/healthz` 检查 API 是否存活，Worker 健康检查确认进程存在。Compose 让 Worker 等待 API 完成 MySQL 迁移并开始服务，Kafka Offset 和 Redis READY 仍需分别查看。 [故障排查与运行边界](docs/engineering/README.md)
 
-**第一次体验**可以注册两个账号，先用其中一个关注另一个，再用作者账号发布视频。视频经 Worker 分发后，关注者可以在关注流刷到新作品、点赞和评论。
+### 恢复演示站内容
+
+当前开发实例已有 100 条作品。打开 [首页](http://127.0.0.1:5173/)，搜索「海」或进入 [发现](http://127.0.0.1:5173/discover)。登录 **随风看世界** 可查看 [关注流](http://127.0.0.1:5173/following)。在仓库根目录运行 `cat .run/demo-password` 获取本机随机密码。13 个演示账号共用此密码，仅限本地演示。另行注册账号即可独立体验发布与互动。
+
+**新 clone 不包含视频、数据库或密码。** 在 Linux 上使用独立开发实例，先按上方命令启动 Compose，再准备 Go 1.24.5、Python 3.10+、支持 libx264 的 FFmpeg 和 ffprobe。首次运行需要访问 Wikimedia Commons，建议至少预留 3 GiB 空间。
+
+```bash
+python3 -m venv .run/demoenv
+source .run/demoenv/bin/activate
+python3 -m pip install requests 'Pillow>=10'
+bash tools/demo/prepare.sh
+```
+
+脚本依次执行以下步骤。导入期间请勿同时使用演示账号登录，遇到限流会等待后继续。
+
+1. `python3 tools/demo/prepare.py` 根据 [审核清单](tools/demo/sources.json) 下载并核对原件 SHA-256，转为无声 H.264 MP4，保留画面比例，提取封面。原件变化会中止，需重新审核。日常启动无需下载。
+2. `bash tools/demo/accounts.sh` 在 API 容器中调用账号服务，创建或核验 12 名虚拟创作者和 1 名演示观众，生成原创头像。同名账号的密码或简介不符时停止。
+3. `python3 tools/demo/seed.py 5` 先导入五条，随后 `python3 tools/demo/seed.py` 补齐。通过真实 API 上传、发布、关注、评论和点赞，等待 Worker 落库。保留同一实例的 `.run/demo-materials/state.json` 和密码即可续跑。发布状态不明时先核对作者作品与上传路径，避免清空状态重复发布。
+4. `docker compose up -d --no-deps --build --wait frontend` 打包本实例按播放路径生成的 `frontend/public/credits.json`，随后 `python3 tools/demo/verify.py` 核对最新流分页、作品归属、媒体及封面哈希、Range、署名、头像和互动统计。
+
+本次导入覆盖自然 16、旅行 15、科技 14、萌宠 14、美食 12、生活与城市 11、汽车 9、运动 9。48 条关注、73 条评论和 302 个点赞均为演示互动，与历史性能实验分开。作品页的「素材来源」可查看原作者、文件页、许可和处理说明。[逐条署名](tools/demo/credits.md) 收录 CC0 12 条、CC BY 32 条、CC BY-SA 56 条，视频与封面沿用各自原许可。
+
+`.run/demo-materials/` 保存本机原件、分类成片、封面、头像、manifest.json 与 credits.md，本次筛选的淘汰记录在 rejected.json。站点从 Compose 的 `backend_uploads` 卷播放。备份时需同时保留数据卷、上传卷、对应的导入状态、密码及署名映射。请勿将密码和本地媒体提交到 Git，勿在压测实例上执行导入。
 
 <a name="本地开发"></a>
 
