@@ -128,17 +128,25 @@ func (h *SSEHub) ListHandler(c *gin.Context) {
 		return
 	}
 
-	var notifications []Notification
+	// 仅在读取列表时关联当前发送者，保留原通知事件格式。
+	type item struct {
+		Notification
+		Username  string `json:"username"`
+		AvatarURL string `json:"avatar_url"`
+	}
+	var notifications []item
 	if err := h.db.WithContext(c.Request.Context()).
-		Where("recipient_id = ?", userID).
-		Order("created_at desc").
+		Table("notifications n").Select("n.*, a.username, a.avatar_url").
+		Joins("LEFT JOIN accounts a ON a.id = n.sender_id").
+		Where("n.recipient_id = ?", userID).
+		Order("n.created_at DESC,n.id DESC").
 		Limit(50).
 		Find(&notifications).Error; err != nil {
 		apierror.Write(c, 500, err)
 		return
 	}
 	if notifications == nil {
-		notifications = []Notification{}
+		notifications = []item{}
 	}
 	c.JSON(200, gin.H{"notifications": notifications})
 }

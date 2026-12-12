@@ -13,7 +13,12 @@ export type ListMessagesResponse = {
   messages: DirectMessage[]
 }
 
-export type TokenResponse = { token: string; refresh_token?: string; account_id?: number; username?: string }
+export type TokenResponse = {
+  token: string
+  refresh_token?: string
+  account_id?: number
+  username?: string
+}
 
 export type Account = {
   id: number
@@ -35,6 +40,7 @@ export type Video = {
 }
 
 export type Comment = {
+  avatar_url?: string
   id: number
   username: string
   video_id: number
@@ -44,6 +50,7 @@ export type Comment = {
 }
 
 export type FeedAuthor = {
+  avatar_url?: string
   id: number
   username: string
 }

@@ -14,15 +14,22 @@ export function logout() {
 }
 
 export function rename(newUsername: string) {
-  return postJson<TokenResponse>('/account/rename', { new_username: newUsername }, { authRequired: true })
+  return postJson<TokenResponse>(
+    '/account/rename',
+    { new_username: newUsername },
+    { authRequired: true },
+  )
 }
 
-export function changePassword(username: string, oldPassword: string, newPassword: string) {
-  return postJson<MessageResponse>('/account/changePassword', {
-    username,
-    old_password: oldPassword,
-    new_password: newPassword,
-  })
+export function changePassword(oldPassword: string, newPassword: string) {
+  return postJson<MessageResponse>(
+    '/account/changePassword',
+    {
+      old_password: oldPassword,
+      new_password: newPassword,
+    },
+    { authRequired: true },
+  )
 }
 
 export function findById(id: number) {

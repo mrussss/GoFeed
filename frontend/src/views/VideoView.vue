@@ -1,8 +1,11 @@
 <script setup lang="ts">
-import { onUnmounted, reactive, ref, watch } from 'vue'
+import { onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 
-import AppShell from '../components/AppShell.vue'
+import VideoGrid from '../components/VideoGrid.vue'
+import { asFeed } from '../api/discovery'
+import { UploadCloud, ImagePlus, Play } from 'lucide-vue-next'
+import type { FeedVideoItem } from '../api/types'
 import { ApiError } from '../api/client'
 import * as videoApi from '../api/video'
 import type { Video } from '../api/types'
@@ -10,6 +13,22 @@ import { useAuthStore } from '../stores/auth'
 import { useToastStore } from '../stores/toast'
 import SparkMD5 from 'spark-md5'
 
+const works = ref<FeedVideoItem[]>([]),
+  failed = ref(false),
+  worksError = ref('')
+async function reload() {
+  try {
+    works.value = (await videoApi.listByAuthorId(auth.claims!.account_id!)).map(asFeed)
+    worksError.value = ''
+  } catch (e) {
+    worksError.value = String(e)
+  }
+}
+onMounted(reload)
+function drop(e: DragEvent) {
+  const file = e.dataTransfer?.files[0]
+  if (!busy.value && file) publishForm.video = file
+}
 const router = useRouter()
 const auth = useAuthStore()
 const toast = useToastStore()
@@ -18,6 +37,23 @@ const busy = ref(false)
 const stage = ref('')
 const published = ref<Video | null>(null)
 
+const player = ref<HTMLVideoElement>()
+function capture() {
+  const v = player.value
+  if (!v?.videoWidth) return toast.info('等待预览加载后再选帧')
+  const canvas = document.createElement('canvas')
+  canvas.width = v.videoWidth
+  canvas.height = v.videoHeight
+  canvas.getContext('2d')?.drawImage(v, 0, 0)
+  canvas.toBlob(
+    (blob) => {
+      if (blob) publishForm.cover = new File([blob], 'frame.jpg', { type: 'image/jpeg' })
+      else toast.error('选帧失败，请手动上传封面')
+    },
+    'image/jpeg',
+    0.91,
+  )
+}
 const videoInput = ref<HTMLInputElement | null>(null)
 const coverInput = ref<HTMLInputElement | null>(null)
 
@@ -51,7 +87,10 @@ function setPreviewCover(file: File | null) {
 
 watch(
   () => publishForm.video,
-  (f) => setPreviewVideo(f),
+  (f) => {
+    setPreviewVideo(f)
+    clearCover()
+  },
 )
 
 watch(
@@ -145,9 +184,10 @@ async function uploadVideoChunked(file: File): Promise<videoApi.UploadResponse> 
     uploadProgress.uploadedBytes -= CHUNK_SIZE
     uploadProgress.uploadedBytes += file.size - (totalChunks - 1) * CHUNK_SIZE
   }
-  uploadProgress.percent = uploadProgress.totalBytes > 0
-    ? Math.round((uploadProgress.uploadedBytes / uploadProgress.totalBytes) * 100)
-    : 0
+  uploadProgress.percent =
+    uploadProgress.totalBytes > 0
+      ? Math.round((uploadProgress.uploadedBytes / uploadProgress.totalBytes) * 100)
+      : 0
 
   // 只上传服务端尚未收到的分片。
   const pending: number[] = []
@@ -162,14 +202,12 @@ async function uploadVideoChunked(file: File): Promise<videoApi.UploadResponse> 
     return videoApi.completeChunkUpload(uploadId)
   }
 
-  stage.value = '上传视频'
+  stage.value = uploadedSet.size ? '继续上传' : '上传视频'
 
   // 限制上传分片的并发请求数。
   let idx = 0
   const advanceProgress = (chunkIndex: number) => {
-    const chunkBytes = chunkIndex === totalChunks - 1
-      ? file.size - chunkIndex * CHUNK_SIZE
-      : CHUNK_SIZE
+    const chunkBytes = chunkIndex === totalChunks - 1 ? file.size - chunkIndex * CHUNK_SIZE : CHUNK_SIZE
     uploadProgress.uploadedBytes += chunkBytes
     uploadProgress.percent = Math.round((uploadProgress.uploadedBytes / uploadProgress.totalBytes) * 100)
   }
@@ -183,6 +221,7 @@ async function uploadVideoChunked(file: File): Promise<videoApi.UploadResponse> 
     let lastErr: unknown
     for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
       try {
+        stage.value = (attempt ? '重试' : '上传') + '分片 ' + (chunkIndex + 1) + ' / ' + totalChunks
         await videoApi.uploadChunk(uploadId, chunkIndex, chunkHash, blob)
         advanceProgress(chunkIndex)
         return
@@ -207,8 +246,14 @@ async function uploadVideoChunked(file: File): Promise<videoApi.UploadResponse> 
         const ci = pending[idx++] as number
         active++
         uploadOne(ci)
-          .then(() => { active--; next() })
-          .catch((e) => { done = true; reject(e) })
+          .then(() => {
+            active--
+            next()
+          })
+          .catch((e) => {
+            done = true
+            reject(e)
+          })
       }
     }
     next()
@@ -229,11 +274,11 @@ async function onPublish() {
   const title = publishForm.title.trim()
   const description = publishForm.description.trim()
   if (!title) {
-    toast.error('请输入 title')
+    toast.error('请输入标题')
     return
   }
   if (!publishForm.video) {
-    toast.error('请选择视频文件（.mp4）')
+    toast.error('请选择MP4 视频文件')
     return
   }
   if (!publishForm.cover) {
@@ -242,11 +287,18 @@ async function onPublish() {
   }
 
   busy.value = true
+  failed.value = false
   stage.value = ''
   published.value = null
   resetProgress()
   try {
-    const videoRes = await uploadVideoChunked(publishForm.video!)
+    stage.value = '正在校验视频'
+    if (publishForm.video.size > 200 * 1024 * 1024) throw Error('视频不能超过 200 MiB')
+    const videoRes =
+      publishForm.video.size <= CHUNK_SIZE
+        ? await videoApi.uploadVideo(publishForm.video)
+        : await uploadVideoChunked(publishForm.video)
+    uploadProgress.percent = 100
 
     stage.value = '上传封面'
     const coverRes = await videoApi.uploadCover(publishForm.cover!)
@@ -254,14 +306,20 @@ async function onPublish() {
     const coverUrl = coverRes.url || coverRes.cover_url || ''
     const playUrl = videoRes.url || videoRes.play_url || ''
     if (!coverUrl || !playUrl) {
-      toast.error('上传成功但缺少 url')
+      toast.error('未收到上传结果，请重试')
       return
     }
 
     stage.value = '发布视频'
-    const res = await videoApi.publishVideo({ title, description, play_url: playUrl, cover_url: coverUrl })
+    const res = await videoApi.publishVideo({
+      title,
+      description,
+      play_url: playUrl,
+      cover_url: coverUrl,
+    })
 
     published.value = res
+    void reload()
     toast.success('已发布')
 
     publishForm.title = ''
@@ -270,6 +328,7 @@ async function onPublish() {
     clearCover()
   } catch (e) {
     const msg = e instanceof ApiError ? e.message : String(e)
+    failed.value = true
     toast.error(msg)
   } finally {
     busy.value = false
@@ -278,239 +337,163 @@ async function onPublish() {
   }
 }
 </script>
-
 <template>
-  <AppShell>
-    <div class="publish-wrap">
-      <div class="card publish-card">
-        <div class="row" style="justify-content: space-between; align-items: baseline">
-          <p class="title" style="margin: 0">发布视频</p>
-          <div v-if="busy" class="pill">进行中：{{ stage || '…' }}</div>
+  <div class="page studio stack">
+    <h1>创作中心</h1>
+    <div v-if="published" class="box row wrap">
+      <h2>发布成功</h2>
+      <RouterLink :to="'/video/' + published.id" class="primary btn">查看作品</RouterLink
+      ><button @click="published = null" class="btn">继续发布</button>
+    </div>
+    <div class="workplace" v-else>
+      <form class="stack" @submit.prevent="onPublish">
+        <input hidden type="file" accept="video/mp4" ref="videoInput" @change="pickVideo" />
+        <input
+          hidden
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+          ref="coverInput"
+          @change="pickCover"
+        />
+        <button
+          class="drop stack"
+          type="button"
+          @click="openVideoPicker"
+          @drop.prevent="drop"
+          @dragover.prevent
+          :disabled="busy"
+        >
+          <UploadCloud :size="36" /><b>{{ publishForm.video?.name || '拖入视频，或点击选择文件' }}</b
+          ><small>{{
+            publishForm.video
+              ? (publishForm.video.size / 1048576).toFixed(1) + ' MiB · 点击更换'
+              : 'MP4 · 最大 200 MiB · 支持分片续传'
+          }}</small>
+        </button>
+        <label
+          >作品标题<input
+            v-model="publishForm.title"
+            required
+            maxlength="100"
+            placeholder="给作品起个名字"
+            :disabled="busy"
+        /></label>
+        <label
+          >描述与话题<textarea
+            v-model="publishForm.description"
+            rows="4"
+            maxlength="255"
+            placeholder="写下画面背后的故事，用 #话题 帮助更多人发现"
+            :disabled="busy"
+          ></textarea>
+        </label>
+        <div class="row wrap">
+          <button class="btn" type="button" :disabled="busy" @click="openCoverPicker">
+            <ImagePlus />{{ preview.coverUrl ? '更换封面' : '选择封面' }}</button
+          ><button v-if="preview.videoUrl" type="button" class="btn" :disabled="busy" @click="capture">
+            用当前帧</button
+          ><img v-if="preview.coverUrl" :src="preview.coverUrl" width="62" alt="封面预览" /><small v-else
+            >JPG、PNG 或 WebP</small
+          >
         </div>
-        <p class="subtle" style="margin-top: 10px">选择视频文件与封面图片，上传到本机后自动生成 URL，再写入 `/video/publish`。</p>
-
-        <div class="grid form-grid" style="margin-top: 16px">
-          <div>
-            <label>title</label>
-            <input v-model.trim="publishForm.title" class="big-input" :disabled="busy" />
-          </div>
-          <div>
-            <label>description</label>
-            <textarea v-model.trim="publishForm.description" class="big-input" :disabled="busy" />
-          </div>
-          <div class="grid two">
-            <div>
-              <label>video (.mp4)</label>
-              <input ref="videoInput" class="file-native" type="file" accept="video/mp4" :disabled="busy" @change="pickVideo" />
-              <div class="file-box">
-                <button type="button" :disabled="busy" @click="openVideoPicker">选择视频</button>
-                <div class="file-name" :class="publishForm.video ? '' : 'muted'">
-                  {{ publishForm.video ? publishForm.video.name : '未选择文件' }}
-                </div>
-                <button v-if="publishForm.video" type="button" :disabled="busy" @click="clearVideo">清除</button>
-              </div>
-              <div v-if="publishForm.video" class="subtle" style="margin-top: 6px">
-                已选择：{{ publishForm.video.name }}（{{ Math.ceil(publishForm.video.size / 1024 / 1024) }} MB）
-              </div>
-            </div>
-            <div>
-              <label>cover (jpg/png/webp)</label>
-              <input
-                ref="coverInput"
-                class="file-native"
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                :disabled="busy"
-                @change="pickCover"
-              />
-              <div class="file-box">
-                <button type="button" :disabled="busy" @click="openCoverPicker">选择封面</button>
-                <div class="file-name" :class="publishForm.cover ? '' : 'muted'">
-                  {{ publishForm.cover ? publishForm.cover.name : '未选择文件' }}
-                </div>
-                <button v-if="publishForm.cover" type="button" :disabled="busy" @click="clearCover">清除</button>
-              </div>
-              <div v-if="publishForm.cover" class="subtle" style="margin-top: 6px">已选择：{{ publishForm.cover.name }}</div>
-            </div>
-          </div>
-
-
-          <div v-if="busy && uploadProgress.totalBytes > 0" class="progress-wrap">
-            <div class="progress-bar">
-              <div class="progress-fill" :style="{ width: uploadProgress.percent + '%' }"></div>
-            </div>
-            <div class="progress-text">
-              {{ (uploadProgress.uploadedBytes / 1024 / 1024).toFixed(1) }} MB /
-              {{ (uploadProgress.totalBytes / 1024 / 1024).toFixed(1) }} MB
-              ({{ uploadProgress.percent }}%)
-            </div>
-          </div>
-
-          <div v-if="preview.coverUrl || preview.videoUrl" class="grid two">
-            <div v-if="preview.videoUrl" class="preview-card">
-              <div class="subtle">视频预览</div>
-              <video class="video" :src="preview.videoUrl" controls playsinline preload="metadata" />
-            </div>
-            <div v-if="preview.coverUrl" class="preview-card">
-              <div class="subtle">封面预览</div>
-              <img class="cover" :src="preview.coverUrl" alt="cover preview" />
-            </div>
-          </div>
-
-          <div class="row" style="justify-content: flex-end; margin-top: 8px">
-            <button class="primary big-btn" type="button" :disabled="busy" @click="onPublish">发布</button>
-          </div>
+        <div v-if="busy">
+          {{ stage }} · {{ uploadProgress.percent }}%<progress
+            max="100"
+            :value="uploadProgress.percent"
+          />
         </div>
-
-        <div v-if="published" class="card" style="margin-top: 14px">
-          <p class="title">已发布</p>
-          <div class="row" style="justify-content: space-between">
-            <div>
-              <div class="title" style="margin: 0">{{ published.title }}</div>
-              <div class="subtle mono">#{{ published.id }}</div>
-            </div>
-            <div class="row">
-              <RouterLink class="pill" :to="`/video/${published.id}`">去播放</RouterLink>
-              <a class="pill mono" :href="published.play_url" target="_blank" rel="noreferrer">play_url</a>
-              <a class="pill mono" :href="published.cover_url" target="_blank" rel="noreferrer">cover_url</a>
-            </div>
-          </div>
+        <button
+          class="primary btn"
+          :disabled="busy || !publishForm.title.trim() || !publishForm.video || !publishForm.cover"
+        >
+          {{ busy ? '发布中…' : failed ? '重试发布' : '发布作品' }}
+        </button>
+      </form>
+      <div class="stack preview">
+        <h3>作品预览</h3>
+        <div class="phone">
+          <video
+            ref="player"
+            v-if="preview.videoUrl"
+            controls
+            playsinline
+            :src="preview.videoUrl"
+            :poster="preview.coverUrl"
+          /><img v-else-if="preview.coverUrl" :src="preview.coverUrl" alt="作品封面" /><Play
+            v-else
+            :size="42"
+          />
         </div>
       </div>
     </div>
-  </AppShell>
+    <h2>我的作品</h2>
+    <VideoGrid v-if="works.length" :items="works" manage @deleted="reload" /><small v-else>{{
+      worksError || '发布后，可以在这里管理你的作品。'
+    }}</small>
+  </div>
 </template>
-
 <style scoped>
-.publish-wrap {
+.studio {
+  max-width: 1160px;
+  gap: 30px;
+}
+.workplace {
   display: grid;
-  justify-items: center;
+  grid-template-columns: minmax(0, 1fr) 32%;
+  gap: 6%;
+  padding-bottom: 34px;
+  border-bottom: 1px solid var(--line);
 }
-
-.publish-card {
-  width: min(980px, 100%);
-  padding: 22px;
-}
-
-.form-grid {
-  gap: 16px;
-}
-
-.form-grid .grid.two {
-  gap: 20px;
-}
-
-.form-grid .grid.two > * {
-  min-width: 0;
-}
-
-.form-grid input[type='file'] {
-  max-width: 100%;
-}
-
-.file-native {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
-}
-
-.file-box {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: rgba(255, 255, 255, 0.06);
-  border-radius: 14px;
-  min-height: 46px;
-}
-
-.file-box button {
-  padding: 8px 10px;
-  border-radius: 12px;
-}
-
-.file-name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 13px;
-  color: rgba(255, 255, 255, 0.88);
-}
-
-.muted {
-  color: rgba(255, 255, 255, 0.55);
-}
-
-.big-input {
-  box-sizing: border-box;
-  width: 100%;
-  max-width: 100%;
-  padding: 12px 14px;
-  font-size: 14px;
-  border-radius: 14px;
-}
-
-.big-btn {
-  padding: 12px 18px;
-  font-size: 14px;
-  border-radius: 14px;
-}
-
-.preview-card {
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: rgba(255, 255, 255, 0.05);
+.drop {
+  background: #b9f56a07;
+  border: 1.5px dashed #7f9266;
   border-radius: 16px;
-  padding: 12px;
-  display: grid;
+  padding: 30px;
   gap: 10px;
 }
-
-.cover {
-  width: 100%;
-  aspect-ratio: 9/12;
-  object-fit: cover;
-  border-radius: 14px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  background: rgba(0, 0, 0, 0.35);
+.drop svg {
+  color: var(--lime);
 }
-
-.video {
-  width: 100%;
-  border-radius: 14px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  background: rgba(0, 0, 0, 0.35);
+.drop b {
+  max-width: 100%;
 }
-
-.progress-wrap {
+label input,
+label textarea {
+  margin-top: 8px;
+}
+.preview {
+  align-items: center;
+}
+.phone {
+  aspect-ratio: 9/16;
+  width: min(100%, 285px);
+  background: #08090b;
+  color: #676b73;
+  border-radius: 24px;
   display: grid;
-  gap: 6px;
-}
-
-.progress-bar {
-  height: 8px;
-  background: rgba(255, 255, 255, 0.1);
-  border-radius: 4px;
+  place-items: center;
   overflow: hidden;
+  position: relative;
+  box-shadow: 0 0 0 5px #25272c;
 }
-
-.progress-fill {
+.phone video,
+.phone img {
+  position: absolute;
+  width: 100%;
   height: 100%;
-  background: #4a9eff;
-  border-radius: 4px;
-  transition: width 0.2s ease;
+  object-fit: contain;
 }
-
-.progress-text {
-  font-size: 13px;
-  color: rgba(255, 255, 255, 0.7);
+progress {
+  width: 100%;
+  accent-color: var(--lime);
+}
+@media (max-width: 740px) {
+  .workplace {
+    grid-template-columns: 1fr;
+    gap: 24px;
+  }
+  .phone {
+    width: 190px;
+  }
 }
 </style>

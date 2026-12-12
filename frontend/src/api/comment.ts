@@ -1,16 +1,16 @@
 import { postJson } from './client'
-import { normalizeCommentList } from './normalize'
-import type { Comment, MessageResponse } from './types'
-
-export async function listAll(videoId: number) {
-  const comments = await postJson<Comment[] | null>('/comment/listAll', { video_id: videoId })
-  return normalizeCommentList(comments)
-}
-
-export function publish(videoId: number, content: string) {
-  return postJson<MessageResponse>('/comment/publish', { video_id: videoId, content }, { authRequired: true })
-}
-
-export function remove(commentId: number) {
-  return postJson<MessageResponse>('/comment/delete', { comment_id: commentId }, { authRequired: true })
-}
+import type { Comment } from './types'
+export type Cursor = { created_at: string; id: number }
+export const comments = (video_id: number, cursor?: Cursor) =>
+  postJson<{ items: Comment[]; total: number; next_cursor?: Cursor }>('/comment/list', {
+    video_id,
+    cursor,
+  })
+export const publish = (video_id: number, content: string) =>
+  postJson<{ comment: Comment; avatar_url: string }>(
+    '/comment/publish',
+    { video_id, content },
+    { authRequired: true },
+  )
+export const remove = (comment_id: number) =>
+  postJson('/comment/delete', { comment_id }, { authRequired: true })

@@ -1,42 +1,34 @@
 import { createRouter, createWebHistory } from 'vue-router'
-
-import HomeView from '../views/HomeView.vue'
-import HotView from '../views/HotView.vue'
-import VideoView from '../views/VideoView.vue'
-import VideoDetailView from '../views/VideoDetailView.vue'
-import AccountView from '../views/AccountView.vue'
-import ChangePasswordView from '../views/ChangePasswordView.vue'
-import RegisterView from '../views/RegisterView.vue'
-import SettingsView from '../views/SettingsView.vue'
-import UserProfileView from '../views/UserProfileView.vue'
-import MessageView from '../views/MessageView.vue'
 import { useAuthStore } from '../stores/auth'
-
+import Home from '../views/HomeView.vue'
+const discover = () => import('../views/Discover.vue')
+const account = () => import('../views/AccountView.vue')
+const secure = { requiresAuth: true }
 const router = createRouter({
   history: createWebHistory(),
+  scrollBehavior: () => ({ top: 0 }),
   routes: [
-    { path: '/', name: 'home', component: HomeView },
+    { path: '/', component: Home },
     { path: '/feed', redirect: '/' },
-    { path: '/hot', name: 'hot', component: HotView },
-    { path: '/video', name: 'video', component: VideoView, meta: { requiresAuth: true } },
-    { path: '/video/:id', name: 'video-detail', component: VideoDetailView, props: true },
-    { path: '/account', name: 'account', component: AccountView },
-    { path: '/account/register', name: 'account-register', component: RegisterView },
-    { path: '/account/change-password', name: 'account-change-password', component: ChangePasswordView },
-    { path: '/settings', name: 'settings', component: SettingsView, meta: { requiresAuth: true } },
-    { path: '/u/:id', name: 'user-profile', component: UserProfileView, props: true },
-    { path: '/messages', name: 'message-list', component: MessageView, meta: { requiresAuth: true } },
-    { path: '/messages/:peerId', name: 'messages', component: MessageView, meta: { requiresAuth: true } },
+    { path: '/following', component: Home, meta: secure },
+    { path: '/video/:id', component: Home },
+    { path: '/discover', component: discover },
+    { path: '/search', component: discover },
+    { path: '/topic/:tag', component: discover },
+    { path: '/hot', redirect: '/discover?tab=hot' },
+    { path: '/u/:id', component: () => import('../views/UserProfileView.vue') },
+    { path: '/video', component: () => import('../views/VideoView.vue'), meta: secure },
+    { path: '/notifications', component: () => import('../views/Notifications.vue'), meta: secure },
+    { path: '/messages/:peerId?', component: () => import('../views/MessageView.vue'), meta: secure },
+    { path: '/account', component: account },
+    { path: '/account/register', component: account },
+    { path: '/account/change-password', component: account, meta: secure },
+    { path: '/settings', component: account, meta: secure },
+    { path: '/:pathMatch(.*)*', redirect: '/' },
   ],
 })
-
-router.beforeEach((to, _from, next) => {
-  const auth = useAuthStore()
-  if (to.meta.requiresAuth && !auth.isLoggedIn) {
-    next({ path: '/account', query: { redirect: to.fullPath } })
-    return
-  }
-  next()
+router.beforeEach((to) => {
+  if (to.meta.requiresAuth && !useAuthStore().isLoggedIn)
+    return { path: '/account', query: { redirect: to.fullPath } }
 })
-
 export default router

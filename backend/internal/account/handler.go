@@ -107,7 +107,7 @@ func (h *AccountHandler) ChangePassword(c *gin.Context) {
 		return
 	}
 	if err := h.accountService.ChangePassword(c.Request.Context(), id, req.OldPassword, req.NewPassword); err != nil {
-		c.JSON(400, gin.H{"error": "unsuccessfully password changed"})
+		c.JSON(400, gin.H{"error": "原密码不匹配或会话已失效"})
 		return
 	}
 	c.JSON(200, gin.H{"message": "successfully password changed"})

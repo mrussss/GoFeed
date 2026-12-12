@@ -1,153 +1,151 @@
 <script setup lang="ts">
-import { reactive } from 'vue'
-
-import { ApiError } from '../api/client'
-import * as commentApi from '../api/comment'
-import type { Comment, FeedVideoItem } from '../api/types'
+import { ref, onMounted } from 'vue'
+import { X, Send, Trash2 } from 'lucide-vue-next'
 import { useAuthStore } from '../stores/auth'
 import { useToastStore } from '../stores/toast'
-
-const props = defineProps<{ video: FeedVideoItem | null }>()
-const emit = defineEmits<{ close: [] }>()
-
-const auth = useAuthStore()
-const toast = useToastStore()
-
-const drawer = reactive({
-  loading: false,
-  error: '',
-  comments: [] as Comment[],
-  content: '',
-})
-
-function needLogin() {
-  toast.error('请先登录')
-}
-
-function close() {
-  drawer.comments = []
-  drawer.content = ''
-  drawer.error = ''
-  emit('close')
-}
-
-async function loadComments() {
-  if (!props.video) return
-  drawer.loading = true
-  drawer.error = ''
+import * as api from '../api/comment'
+import type { Comment } from '../api/types'
+import UserAvatar from './UserAvatar.vue'
+const props = defineProps<{ id: number }>()
+const emit = defineEmits<{ close: []; login: []; count: [n: number] }>()
+const auth = useAuthStore(),
+  toast = useToastStore()
+const items = ref<Comment[]>([]),
+  total = ref(0),
+  cursor = ref<api.Cursor>(),
+  busy = ref(false),
+  loading = ref(false),
+  error = ref(''),
+  draft = ref(''),
+  body = ref<HTMLElement>()
+async function load() {
+  loading.value = true
+  error.value = ''
   try {
-    drawer.comments = await commentApi.listAll(props.video.id)
+    const page = await api.comments(props.id, cursor.value)
+    cursor.value = page.next_cursor
+    items.value.push(...page.items)
+    total.value = page.total
+    emit('count', total.value)
   } catch (e) {
-    drawer.error = e instanceof ApiError ? e.message : String(e)
+    error.value = String(e)
   } finally {
-    drawer.loading = false
+    loading.value = false
   }
 }
-
-async function publishComment() {
-  if (!props.video) return
-  if (!auth.isLoggedIn) return needLogin()
-  const content = drawer.content.trim()
-  if (!content) return
-  drawer.loading = true
-  drawer.error = ''
+async function send() {
+  if (!auth.isLoggedIn) return emit('login')
+  if (!draft.value.trim() || busy.value) return
+  busy.value = true
   try {
-    await commentApi.publish(props.video.id, content)
-    drawer.content = ''
-    await loadComments()
-    toast.success('评论已发布')
+    const result = await api.publish(props.id, draft.value.trim())
+    items.value.unshift({ ...result.comment, avatar_url: result.avatar_url })
+    emit('count', ++total.value)
+    draft.value = ''
+    body.value?.scrollTo(0, 0)
   } catch (e) {
-    drawer.error = e instanceof ApiError ? e.message : String(e)
-    toast.error(drawer.error)
+    toast.error(String(e))
   } finally {
-    drawer.loading = false
+    busy.value = false
   }
 }
-
-function canDeleteComment(c: Comment) {
-  const myId = auth.claims?.account_id
-  return !!myId && myId === c.author_id
-}
-
-async function deleteComment(commentId: number) {
-  if (!props.video) return
-  if (!auth.isLoggedIn) return needLogin()
-  if (!window.confirm('确认删除这条评论？')) return
-  drawer.loading = true
-  drawer.error = ''
+async function remove(id: number) {
+  if (!confirm('确定删除这条评论？')) return
+  busy.value = true
   try {
-    await commentApi.remove(commentId)
-    await loadComments()
-    toast.info('评论已删除')
+    await api.remove(id)
+    items.value = items.value.filter((x) => x.id !== id)
+    emit('count', --total.value)
   } catch (e) {
-    drawer.error = e instanceof ApiError ? e.message : String(e)
-    toast.error(drawer.error)
+    toast.error(String(e))
   } finally {
-    drawer.loading = false
+    busy.value = false
   }
 }
-
-defineExpose({ loadComments })
+onMounted(load)
 </script>
-
 <template>
-  <div class="drawer-backdrop" @click.self="close">
-    <div class="drawer">
-      <div class="drawer-head">
-        <div class="drawer-title">{{ video?.title ?? '评论' }}</div>
-        <button class="drawer-x" type="button" @click="close">×</button>
-      </div>
-
-      <div class="drawer-body">
-        <div v-if="drawer.loading" class="drawer-hint">加载中…</div>
-        <div v-else-if="drawer.error" class="drawer-hint bad">{{ drawer.error }}</div>
-        <div v-else-if="drawer.comments.length === 0" class="drawer-hint">暂无评论</div>
-
-        <div class="comment" v-for="c in drawer.comments" :key="c.id">
-          <div class="comment-top">
-            <div class="comment-user">{{ c.username }}</div>
-            <div class="comment-meta mono">#{{ c.id }} · {{ new Date(c.created_at).toLocaleString() }}</div>
-          </div>
-          <div class="comment-content">{{ c.content }}</div>
-          <div class="comment-actions">
-            <button v-if="canDeleteComment(c)" class="chip danger" type="button" :disabled="drawer.loading" @click="deleteComment(c.id)">删除</button>
-          </div>
-        </div>
-      </div>
-
-      <div class="drawer-foot">
-        <textarea v-model="drawer.content" placeholder="说点什么…" :disabled="drawer.loading" />
-        <div class="row" style="justify-content: space-between; margin-top: 8px">
-          <button class="chip" type="button" :disabled="drawer.loading" @click="loadComments">刷新</button>
-          <button class="chip primary" type="button" :disabled="drawer.loading || !drawer.content.trim()" @click="publishComment">发送</button>
-        </div>
-      </div>
+  <aside class="stack">
+    <div class="row between">
+      <h2>
+        评论 <small>{{ total }}</small>
+      </h2>
+      <button class="icon" aria-label="关闭评论" @click="emit('close')"><X /></button>
     </div>
-  </div>
+    <section ref="body">
+      <article v-for="c in items" :key="c.id" class="row">
+        <RouterLink :to="'/u/' + c.author_id"
+          ><UserAvatar :user="{ ...c, id: c.author_id }"
+        /></RouterLink>
+        <div>
+          <RouterLink class="muted" :to="'/u/' + c.author_id">{{ c.username }}</RouterLink>
+          <p>{{ c.content }}</p>
+          <small>{{ new Date(c.created_at).toLocaleDateString() }}</small>
+        </div>
+        <button
+          v-if="c.author_id === auth.claims?.account_id"
+          :disabled="busy"
+          aria-label="删除评论"
+          @click="remove(c.id)"
+        >
+          <Trash2 :size="15" />
+        </button>
+      </article>
+      <div v-if="loading" class="state">加载中…</div>
+      <button v-else-if="error || cursor" class="btn" @click="load">
+        {{ error ? '加载失败，点击重试' : '更多评论' }}
+      </button>
+      <div v-else-if="!items.length" class="state">还没有评论，来说点什么吧</div>
+    </section>
+    <form class="row" @submit.prevent="send">
+      <input
+        v-model="draft"
+        :disabled="busy || loading"
+        maxlength="500"
+        placeholder="写下你的评论…"
+        aria-label="评论内容"
+      /><button class="icon primary" aria-label="发送评论" :disabled="busy || loading">
+        <Send :size="19" />
+      </button>
+    </form>
+  </aside>
 </template>
-
 <style scoped>
-.drawer-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.55); backdrop-filter: blur(10px); z-index: 120; display: grid; justify-items: end; }
-.drawer { width: min(420px, calc(100vw - 18px)); height: 100vh; background: rgba(0,0,0,0.65); border-left: 1px solid rgba(255,255,255,0.12); display: grid; grid-template-rows: auto 1fr auto; }
-.drawer-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 14px; border-bottom: 1px solid rgba(255,255,255,0.1); }
-.drawer-title { font-weight: 800; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.drawer-x { width: 34px; height: 34px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.14); background: rgba(255,255,255,0.06); color: rgba(255,255,255,0.9); cursor: pointer; font-size: 20px; line-height: 1; }
-.drawer-body { overflow: auto; padding: 12px 14px; display: grid; gap: 10px; }
-.drawer-foot { border-top: 1px solid rgba(255,255,255,0.1); padding: 12px 14px; }
-.drawer-foot textarea { width: 100%; min-height: 82px; resize: none; border-radius: 14px; border: 1px solid rgba(255,255,255,0.14); background: rgba(255,255,255,0.06); color: rgba(255,255,255,0.9); padding: 10px 12px; outline: none; }
-.drawer-hint { color: rgba(255,255,255,0.78); padding: 12px 0; }
-.drawer-hint.bad { color: rgba(254,44,85,0.92); }
-.comment { border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.05); border-radius: 14px; padding: 10px 10px; }
-.comment-top { display: grid; gap: 3px; }
-.comment-user { font-weight: 700; font-size: 13px; }
-.comment-meta { font-size: 12px; color: rgba(255,255,255,0.55); }
-.comment-content { margin-top: 8px; font-size: 13px; line-height: 1.35; color: rgba(255,255,255,0.86); white-space: pre-wrap; word-break: break-word; }
-.comment-actions { margin-top: 10px; display: flex; justify-content: flex-end; }
-.chip { display: inline-flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.14); background: rgba(0,0,0,0.28); color: rgba(255,255,255,0.86); font-size: 12px; text-decoration: none; cursor: pointer; }
-.chip.primary { border-color: rgba(254,44,85,0.45); background: rgba(254,44,85,0.14); }
-.chip.danger { border-color: rgba(254,44,85,0.55); background: rgba(254,44,85,0.12); }
-@media (max-width: 900px) {
-  .drawer-backdrop { justify-items: center; align-items: end; }
-  .drawer { width: calc(100vw - 16px); height: min(72vh, 560px); border-left: none; border-top: 1px solid rgba(255,255,255,0.12); border-radius: 18px 18px 0 0; overflow: hidden; }
+aside {
+  width: clamp(320px, 26vw, 400px);
+  padding: 20px;
+  border-radius: 18px;
+  background: var(--panel);
+  z-index: 10;
+}
+section {
+  flex: 1;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+article {
+  align-items: flex-start;
+  padding: 14px 0;
+}
+article div {
+  flex: 1;
+}
+article p {
+  margin: 5px 0;
+}
+article small {
+  font-size: 12px;
+}
+@media (max-width: 1050px) {
+  aside {
+    position: fixed;
+    inset: auto 0 0;
+    width: 100%;
+    height: 58dvh;
+    z-index: 30;
+    box-shadow: 0 -10px 45px #0006;
+    padding-bottom: calc(18px + env(safe-area-inset-bottom));
+    border-radius: 18px 18px 0 0;
+  }
 }
 </style>

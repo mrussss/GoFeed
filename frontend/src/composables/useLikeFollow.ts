@@ -11,15 +11,21 @@ type Pending = { intent: LikeCommand; beforeLiked: boolean; beforeCount: number;
 type Saved = { pending?: Pending }
 const sending = reactive<Record<string, boolean>>({})
 const displays = reactive<Record<string, { liked: boolean; count: number; acceptedAt?: number }>>({})
-const storageKey = (accountId: number, videoId: number) => `gofeed:like-command:v1:${accountId}:${videoId}`
+const storageKey = (accountId: number, videoId: number) =>
+  `gofeed:like-command:v1:${accountId}:${videoId}`
 
 function readSaved(key: string): Saved {
   const raw = localStorage.getItem(key)
   if (!raw) return {}
   const saved = JSON.parse(raw) as Saved
   const intent = saved.pending?.intent
-  if (intent && (!/^[0-9a-f]{32}$/.test(intent.request_id) || !Number.isSafeInteger(intent.video_id) ||
-      intent.video_id <= 0 || typeof intent.desired_liked !== 'boolean')) {
+  if (
+    intent &&
+    (!/^[0-9a-f]{32}$/.test(intent.request_id) ||
+      !Number.isSafeInteger(intent.video_id) ||
+      intent.video_id <= 0 ||
+      typeof intent.desired_liked !== 'boolean')
+  ) {
     throw new Error('本地点赞请求损坏，请检查浏览器存储')
   }
   return saved
@@ -32,7 +38,11 @@ export function useLikeFollow(needLogin: () => void) {
 
   const likeBusy = computed(() => {
     const prefix = `gofeed:like-command:v1:${auth.claims?.account_id}:`
-    return Object.fromEntries(Object.entries(sending).filter(([key]) => key.startsWith(prefix)).map(([key, busy]) => [key.slice(prefix.length), busy]))
+    return Object.fromEntries(
+      Object.entries(sending)
+        .filter(([key]) => key.startsWith(prefix))
+        .map(([key, busy]) => [key.slice(prefix.length), busy]),
+    )
   })
   const followBusy = reactive<Record<string, boolean>>({})
 
@@ -46,20 +56,29 @@ export function useLikeFollow(needLogin: () => void) {
     if (!display) {
       try {
         const pending = readSaved(key).pending
-        if (pending) display = displays[key] = {
-          liked: pending.intent.desired_liked,
-          count: Math.max(0, pending.beforeCount + (pending.intent.desired_liked ? 1 : -1)),
-        }
-      } catch { /* 本地持久化不可用时，用户发起新操作会收到明确的错误提示。 */ }
+        if (pending)
+          display = displays[key] = {
+            liked: pending.intent.desired_liked,
+            count: Math.max(0, pending.beforeCount + (pending.intent.desired_liked ? 1 : -1)),
+          }
+      } catch {
+        /* 本地持久化不可用时，用户发起新操作会收到明确的错误提示。 */
+      }
     }
     // 命令受理后短暂保留乐观状态，之后由新查询同步服务端结果。
     // 受理结果仍未知的命令保留原 request_id，直至重试得到明确结果。
-    if (fromRead && display?.acceptedAt !== undefined &&
-        (item.is_liked === display.liked || Date.now() - display.acceptedAt >= 60_000)) {
+    if (
+      fromRead &&
+      display?.acceptedAt !== undefined &&
+      (item.is_liked === display.liked || Date.now() - display.acceptedAt >= 60_000)
+    ) {
       delete displays[key]
       return item
     }
-    if (display) { item.is_liked = display.liked; item.likes_count = display.count }
+    if (display) {
+      item.is_liked = display.liked
+      item.likes_count = display.count
+    }
     return item
   }
 
@@ -80,36 +99,59 @@ export function useLikeFollow(needLogin: () => void) {
       wasUncertain = !!pending?.uncertain
       if (!pending) {
         const bytes = crypto.getRandomValues(new Uint8Array(16))
-        const requestId = Array.from(bytes, n => n.toString(16).padStart(2, '0')).join('')
-        pending = { intent: {
-          request_id: requestId, video_id: item.id,
-          desired_liked: !item.is_liked,
-        }, beforeLiked: item.is_liked, beforeCount: item.likes_count, uncertain: true }
+        const requestId = Array.from(bytes, (n) => n.toString(16).padStart(2, '0')).join('')
+        pending = {
+          intent: {
+            request_id: requestId,
+            video_id: item.id,
+            desired_liked: !item.is_liked,
+          },
+          beforeLiked: item.is_liked,
+          beforeCount: item.likes_count,
+          uncertain: true,
+        }
         saved = { pending }
       }
       // 先持久化请求，再更新页面和发送。页面意外关闭后，下次点击仍可重试原操作。
       localStorage.setItem(key, JSON.stringify(saved))
-      displays[key] = { liked: pending.intent.desired_liked,
-        count: Math.max(0, pending.beforeCount + (pending.intent.desired_liked ? 1 : -1)) }
+      displays[key] = {
+        liked: pending.intent.desired_liked,
+        count: Math.max(0, pending.beforeCount + (pending.intent.desired_liked ? 1 : -1)),
+      }
       protectLike(item)
       sent = true
       await likeApi.sendCommand(pending.intent, accountId)
       localStorage.removeItem(key)
       displays[key]!.acceptedAt = Date.now()
-      if (auth.claims?.account_id === accountId) toast.info('命令已受理，点赞状态正在异步更新')
+      if (auth.claims?.account_id === accountId)
+        toast.info(pending.intent.desired_liked ? '已点赞，正在同步' : '已取消点赞，正在同步')
     } catch (e) {
       const definite = e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408
       if (saved && pending) {
         if (definite && !wasUncertain) {
           // 同步监听器运行期间保留回滚状态，避免从持久化数据恢复已经拒绝的乐观操作。
-          displays[key] = { liked: pending.beforeLiked, count: pending.beforeCount, acceptedAt: Date.now() }
-          try { localStorage.removeItem(key) } catch { /* 删除失败时，待确认请求仍保留在本地存储。 */ }
+          displays[key] = {
+            liked: pending.beforeLiked,
+            count: pending.beforeCount,
+            acceptedAt: Date.now(),
+          }
+          try {
+            localStorage.removeItem(key)
+          } catch {
+            /* 删除失败时，待确认请求仍保留在本地存储。 */
+          }
           if (auth.claims?.account_id === accountId) protectLike(item)
         }
         // 网络错误、5xx 或先前结果未知时保留待处理请求，下次点击继续重试同一请求。
       }
       if (auth.claims?.account_id === accountId) {
-        toast.error(!sent || (definite && !wasUncertain) ? (e instanceof Error ? e.message : String(e)) : '接收结果未知，再次点击将重试原操作')
+        toast.error(
+          !sent || (definite && !wasUncertain)
+            ? e instanceof Error
+              ? e.message
+              : String(e)
+            : '接收结果未知，再次点击将重试原操作',
+        )
       }
     } finally {
       sending[key] = false
