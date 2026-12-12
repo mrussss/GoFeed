@@ -2,7 +2,7 @@ package message
 
 import (
 	"context"
-	"errors"
+	"github.com/mrussss/GoFeed/backend/internal/account"
 	"net/http"
 	"strings"
 	"time"
@@ -22,8 +22,11 @@ func NewHandler(repo *Repository) *Handler  { return &Handler{repo: repo} }
 
 func (r *Repository) Send(ctx context.Context, m *Message) error {
 	m.Content = strings.TrimSpace(m.Content)
-	if m.Content == "" {
-		return errors.New("content is required")
+	if m.Content == "" || len([]rune(m.Content)) > 1000 || m.ToID == m.FromID {
+		return apierror.Invalid("请选择其他用户，内容限 1–1000 字")
+	}
+	if err := r.db.WithContext(ctx).Select("id").First(&account.Account{}, m.ToID).Error; err != nil {
+		return err
 	}
 	m.CreatedAt = time.Now()
 	return r.db.WithContext(ctx).Create(m).Error
@@ -33,7 +36,7 @@ func (r *Repository) List(ctx context.Context, userID, peerID uint, limit int) (
 	var msgs []Message
 	err := r.db.WithContext(ctx).
 		Where("(from_id = ? AND to_id = ?) OR (from_id = ? AND to_id = ?)", userID, peerID, peerID, userID).
-		Order("created_at desc").
+		Order("created_at desc,id desc").
 		Limit(limit).
 		Find(&msgs).Error
 	return msgs, err

@@ -33,7 +33,9 @@ func NewRouter(db *gorm.DB, cache *rediscache.Client, producer *kafka.Producer, 
 	r.GET("/healthz", func(c *gin.Context) {
 		c.JSON(200, gin.H{"status": "ok"})
 	})
-	r.Static("/static", "./.run/uploads")
+	for _, kind := range []string{"videos", "covers", "avatars"} {
+		r.Static("/static/"+kind, "./.run/uploads/"+kind)
+	}
 	// 限流
 	loginLimiter := ratelimit.Limit(cache, "account_login", 10, time.Minute, ratelimit.KeyByIP)
 	changePasswordLimiter := ratelimit.Limit(cache, "account_password_change", 10, time.Minute, ratelimit.KeyByIP)
@@ -45,13 +47,17 @@ func NewRouter(db *gorm.DB, cache *rediscache.Client, producer *kafka.Producer, 
 
 	// 账号
 	accountRepository := account.NewAccountRepository(db)
+	reads := discovery{db}
+	r.POST("/search/all", ratelimit.Limit(cache, "search", 60, time.Minute, ratelimit.KeyByIP), reads.search)
+	r.POST("/video/displayMeta", jwt.SoftJWTAuth(accountRepository, cache), reads.meta)
+	r.POST("/comment/list", reads.comments)
+	r.POST("/social/isFollowing", jwt.JWTAuth(accountRepository, cache), reads.following)
 	accountService := account.NewAccountService(accountRepository, cache)
 	accountHandler := account.NewAccountHandler(accountService)
 	accountGroup := r.Group("/account")
 	{
 		accountGroup.POST("/register", registerLimiter, accountHandler.CreateAccount)
 		accountGroup.POST("/login", loginLimiter, accountHandler.Login)
-		accountGroup.POST("/changePassword", changePasswordLimiter, accountHandler.ChangePassword)
 		accountGroup.POST("/findByID", accountHandler.FindByID)
 		accountGroup.POST("/findByUsername", accountHandler.FindByUsername)
 		accountGroup.POST("/refresh", accountHandler.Refresh)
@@ -59,6 +65,7 @@ func NewRouter(db *gorm.DB, cache *rediscache.Client, producer *kafka.Producer, 
 	protectedAccountGroup := accountGroup.Group("")
 	protectedAccountGroup.Use(jwt.JWTAuth(accountRepository, cache))
 	{
+		protectedAccountGroup.POST("/changePassword", changePasswordLimiter, accountHandler.ChangePassword)
 		protectedAccountGroup.POST("/logout", accountHandler.Logout)
 		protectedAccountGroup.POST("/rename", accountHandler.Rename)
 		protectedAccountGroup.POST("/uploadAvatar", accountHandler.UploadAvatar)

@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"github.com/mrussss/GoFeed/backend/internal/media"
 	"net/http"
 	"os"
 	"path"
@@ -30,6 +31,11 @@ func (h *AccountHandler) CreateAccount(c *gin.Context) {
 	var req CreateAccountRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(400, gin.H{"error": err.Error()})
+		return
+	}
+	req.Username = strings.TrimSpace(req.Username)
+	if !validName(req.Username) || !validPassword(req.Password) {
+		c.JSON(400, gin.H{"error": "用户名需 1–32 字，密码不能为空且最多 72 字节"})
 		return
 	}
 	if err := h.accountService.CreateAccount(c.Request.Context(), &Account{
@@ -60,6 +66,11 @@ func (h *AccountHandler) Rename(c *gin.Context) {
 		apierror.Write(c, apierror.ClassifyHTTPStatus(err), err)
 		return
 	}
+	req.NewUsername = strings.TrimSpace(req.NewUsername)
+	if !validName(req.NewUsername) {
+		c.JSON(400, gin.H{"error": "用户名需 1–32 字"})
+		return
+	}
 	token, err := h.accountService.Rename(c.Request.Context(), accountID, req.NewUsername)
 	if err != nil {
 		if errors.Is(err, ErrNewUsernameRequired) {
@@ -86,7 +97,16 @@ func (h *AccountHandler) ChangePassword(c *gin.Context) {
 		c.JSON(400, gin.H{"error": err.Error()})
 		return
 	}
-	if err := h.accountService.ChangePassword(c.Request.Context(), req.Username, req.OldPassword, req.NewPassword); err != nil {
+	id, err := getAccountID(c)
+	if err != nil {
+		c.AbortWithStatus(401)
+		return
+	}
+	if !validPassword(req.OldPassword) || !validPassword(req.NewPassword) {
+		c.JSON(400, gin.H{"error": "密码不能为空且最多 72 字节"})
+		return
+	}
+	if err := h.accountService.ChangePassword(c.Request.Context(), id, req.OldPassword, req.NewPassword); err != nil {
 		c.JSON(400, gin.H{"error": "unsuccessfully password changed"})
 		return
 	}
@@ -100,10 +120,10 @@ func (h *AccountHandler) FindByID(c *gin.Context) {
 		return
 	}
 	if account, err := h.accountService.FindByID(c.Request.Context(), req.ID); err != nil {
-		apierror.Write(c, 500, err)
+		apierror.Write(c, apierror.ClassifyHTTPStatus(err), err)
 		return
 	} else {
-		c.JSON(200, account)
+		c.JSON(200, FindByIDResponse{ID: account.ID, Username: account.Username, AvatarURL: account.AvatarURL, Bio: account.Bio})
 	}
 }
 
@@ -114,10 +134,10 @@ func (h *AccountHandler) FindByUsername(c *gin.Context) {
 		return
 	}
 	if account, err := h.accountService.FindByUsername(c.Request.Context(), req.Username); err != nil {
-		apierror.Write(c, 500, err)
+		apierror.Write(c, apierror.ClassifyHTTPStatus(err), err)
 		return
 	} else {
-		c.JSON(200, account)
+		c.JSON(200, FindByIDResponse{ID: account.ID, Username: account.Username, AvatarURL: account.AvatarURL, Bio: account.Bio})
 	}
 }
 
@@ -127,7 +147,7 @@ func (h *AccountHandler) Login(c *gin.Context) {
 		c.JSON(400, gin.H{"error": err.Error()})
 		return
 	}
-	session, err := h.accountService.Login(c.Request.Context(), req.Username, req.Password)
+	session, err := h.accountService.Login(c.Request.Context(), strings.TrimSpace(req.Username), req.Password)
 	if errors.Is(err, ErrInvalidCredentials) {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": err.Error()})
 		return
@@ -192,8 +212,13 @@ func (h *AccountHandler) UploadAvatar(c *gin.Context) {
 		apierror.Write(c, http.StatusInternalServerError, err)
 		return
 	}
+	if !media.Valid(absPath) {
+		_ = os.Remove(absPath)
+		c.JSON(400, gin.H{"error": "文件内容与格式不匹配"})
+		return
+	}
 	urlPath := path.Join("/static", "avatars", strconv.FormatUint(uint64(accountID), 10), filename)
-	avatarURL := buildAbsoluteURL(c, urlPath)
+	avatarURL := urlPath
 	if err := h.accountService.UpdateAvatar(c.Request.Context(), accountID, avatarURL); err != nil {
 		apierror.Write(c, http.StatusInternalServerError, err)
 		return
@@ -210,6 +235,10 @@ func (h *AccountHandler) UpdateProfile(c *gin.Context) {
 	var req UpdateProfileRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(400, gin.H{"error": err.Error()})
+		return
+	}
+	if req.AvatarURL != "" && !media.Owned(req.AvatarURL, "avatars", accountID) {
+		c.JSON(400, gin.H{"error": "请先上传头像"})
 		return
 	}
 	if err := h.accountService.UpdateProfile(c.Request.Context(), accountID, &req); err != nil {
@@ -241,17 +270,6 @@ func randHex(n int) (string, error) {
 	return hex.EncodeToString(b), nil
 }
 
-func buildAbsoluteURL(c *gin.Context, p string) string {
-	scheme := "http"
-	if c.Request.TLS != nil {
-		scheme = "https"
-	}
-	if xf := c.GetHeader("X-Forwarded-Proto"); xf != "" {
-		scheme = xf
-	}
-	return fmt.Sprintf("%s://%s%s", scheme, c.Request.Host, p)
-}
-
 func getAccountID(c *gin.Context) (uint, error) {
 	value, exists := c.Get("accountID")
 	if !exists {
@@ -263,3 +281,6 @@ func getAccountID(c *gin.Context) (uint, error) {
 	}
 	return id, nil
 }
+
+func validName(s string) bool     { return s != "" && len([]rune(s)) <= 32 }
+func validPassword(s string) bool { return strings.TrimSpace(s) != "" && len(s) <= 72 }

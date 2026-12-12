@@ -42,12 +42,18 @@ func GenerateToken(accountID uint, username string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	// 避免同一秒内重新登录签发相同令牌，导致旧会话恢复。
+	nonce, err := GenerateRefreshToken(accountID)
+	if err != nil {
+		return "", err
+	}
 	now := time.Now()
 
 	claims := Claims{
 		AccountID: accountID,
 		Username:  username,
 		RegisteredClaims: jwt.RegisteredClaims{
+			ID:        nonce,
 			ExpiresAt: jwt.NewNumericDate(now.Add(15 * time.Minute)),
 			IssuedAt:  jwt.NewNumericDate(now),
 			NotBefore: jwt.NewNumericDate(now),

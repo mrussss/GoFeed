@@ -169,3 +169,21 @@ flowchart LR
 ## ✅ 开发验证
 
 [CI](.github/workflows/ci.yml) 在 PR 以及推送到 `main`、`master` 时运行。后端检查 Go 格式并执行 `go vet ./...` 和 `go test -race -count=1 ./...`，前端执行 `npm ci` 和 `npm run build`。本地配置默认在 `localhost:6060`（API）和 `localhost:6061`（Worker）提供 pprof。
+
+### 业务接口补充
+
+通过 Web 访问时路径前加 `/api`。以下均为 POST JSON，登录请求使用 `Authorization: Bearer <token>`。
+
+| 路径 | 参数与约束 | 结果 |
+|---|---|---|
+| /account/changePassword | 登录后提交 old_password、new_password，密码非空且不超过 72 字节 | 撤销会话，需重新登录 |
+| /account/refresh | refresh_token，数据库记录 7 天有效期，旧记录无有效期需重新登录 | 新访问令牌 |
+| /account/updateProfile | 登录后传 bio，空串可清空，最多 255 字 | 更新简介 |
+| /search/all | keyword 为 1–64 字，limit 默认 20、最高 30 | videos、users、tags，分别匹配标题或描述、用户名、话题名 |
+| /video/displayMeta | video_ids 为 1–50 个正整数 | items 含 video_id、author、comment_count、is_following，匿名关注状态为 false |
+| /social/isFollowing | 登录后传 vlogger_id | is_following |
+| /comment/list | video_id，续页传上次 next_cursor 对象 | items 按时间、ID 倒序，每页 20 条，含 total、has_more、next_cursor |
+| /comment/publish | 登录后传 video_id、content，去空白后 1–500 字 | comment、avatar_url |
+| /message/send | 登录后传 to_id、content，限其他有效账号和 1–1000 字 | 新消息 |
+
+普通上传和分片完成均返回同源 /static 路径。分片使用每片及整文件 MD5。发布仅接受本人上传的视频与封面，文件签名检查不保证所有编码都能在浏览器解码。删除作品时清理关联评论、点赞与标签关系，保留媒体文件以免误删复用资源。旧版 /comment/listAll 仍可用。

@@ -134,6 +134,12 @@ func (vs *VideoService) Delete(ctx context.Context, id uint, authorID uint) erro
 			}
 			publishedAt = event.CreateTime
 		}
+		// 在视频行锁内清理展示关系，保留幂等表、删除事件与可能复用的媒体。
+		for _, table := range []string{"comments", "video_tags", "likes"} {
+			if err := tx.Exec("DELETE FROM "+table+" WHERE video_id = ?", id).Error; err != nil {
+				return err
+			}
+		}
 		if err := tx.Delete(&video).Error; err != nil {
 			return err
 		}

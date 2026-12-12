@@ -130,6 +130,12 @@ func makeTestChunks(t *testing.T, totalChunks, chunkSize int) ([][]byte, []strin
 		if _, err := rand.Read(data); err != nil {
 			t.Fatalf("rand read: %v", err)
 		}
+		// 分片测试模拟带 MP4 文件签名的随机负载。
+		if i == 0 {
+			copy(data, []byte{0, 0, 0, 20})
+			copy(data[4:], "ftypisom")
+			copy(data[16:], "mp42")
+		}
 		chunks[i] = data
 		chunkHashes[i] = computeMD5(data)
 		full.Write(data)
@@ -178,7 +184,7 @@ func completeUpload(t *testing.T, h *ChunkUploadHandler, uploadID string) map[st
 func readMergedFile(t *testing.T, resp map[string]interface{}) []byte {
 	t.Helper()
 	urlStr := resp["url"].(string)
-	idx := len("http://localhost/static/")
+	idx := len("/static/")
 	fsPath := filepath.Join(".run", "uploads", urlStr[idx:])
 	data, err := os.ReadFile(fsPath)
 	if err != nil {

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/mrussss/GoFeed/backend/internal/media"
 	"io"
 	"net/http"
 	"os"
@@ -389,6 +390,7 @@ func (h *ChunkUploadHandler) CompleteChunkUpload(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create final file"})
 		return
 	}
+	digest := md5.New()
 	merged := false
 	defer func() {
 		_ = finalFile.Close()
@@ -407,7 +409,7 @@ func (h *ChunkUploadHandler) CompleteChunkUpload(c *gin.Context) {
 			return
 		}
 		expectedSize := min(session.ChunkSize, session.FileSize-int64(i)*session.ChunkSize)
-		size, err := io.Copy(finalFile, io.LimitReader(cf, expectedSize+1))
+		size, err := io.Copy(io.MultiWriter(finalFile, digest), io.LimitReader(cf, expectedSize+1))
 		_ = cf.Close()
 		if err != nil || size != expectedSize {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to merge chunks"})
@@ -416,6 +418,10 @@ func (h *ChunkUploadHandler) CompleteChunkUpload(c *gin.Context) {
 	}
 	if err := finalFile.Close(); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to close final file"})
+		return
+	}
+	if fmt.Sprintf("%x", digest.Sum(nil)) != session.FileHash || !media.Valid(finalPath) {
+		c.JSON(400, gin.H{"error": "文件校验失败，请重新选择 MP4"})
 		return
 	}
 	merged = true
@@ -428,7 +434,7 @@ func (h *ChunkUploadHandler) CompleteChunkUpload(c *gin.Context) {
 	_ = h.cache.Del(c.Request.Context(), h.hashKey(accountID, session.FileHash))
 
 	urlPath := fmt.Sprintf("/static/videos/%d/%s/%s.mp4", accountID, date, filename)
-	playURL := buildAbsoluteURL(c, urlPath)
+	playURL := urlPath
 
 	c.JSON(http.StatusOK, gin.H{
 		"url":      playURL,

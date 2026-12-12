@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"github.com/mrussss/GoFeed/backend/internal/media"
 	"net/http"
 	"os"
 	"path"
@@ -43,6 +44,20 @@ func (vh *VideoHandler) PublishVideo(c *gin.Context) {
 	if err != nil {
 		apierror.Write(c, apierror.ClassifyHTTPStatus(err), err)
 		return
+	}
+	if !media.Owned(req.PlayURL, "videos", authorID) || !media.Owned(req.CoverURL, "covers", authorID) {
+		c.JSON(400, gin.H{"error": "请先上传自己的视频和封面"})
+		return
+	}
+	if len([]rune(req.Title)) > 255 || len([]rune(req.Description)) > 255 {
+		c.JSON(400, gin.H{"error": "标题和描述各限 255 字"})
+		return
+	}
+	for _, tag := range ExtractTags(req.Title + " " + req.Description) {
+		if len([]rune(tag)) > 100 {
+			c.JSON(400, gin.H{"error": "话题最多 100 字"})
+			return
+		}
 	}
 	video := &Video{
 		AuthorID:    authorID,
@@ -106,11 +121,16 @@ func (vh *VideoHandler) UploadVideo(c *gin.Context) {
 		return
 	}
 
+	if !media.Valid(absPath) {
+		_ = os.Remove(absPath)
+		c.JSON(400, gin.H{"error": "文件内容与格式不匹配"})
+		return
+	}
 	urlPath := path.Join("/static", "videos", fmt.Sprintf("%d", authorID), date, filename)
 
 	c.JSON(http.StatusOK, gin.H{
-		"url":      buildAbsoluteURL(c, urlPath),
-		"play_url": buildAbsoluteURL(c, urlPath),
+		"url":      urlPath,
+		"play_url": urlPath,
 	})
 }
 
@@ -164,11 +184,16 @@ func (vh *VideoHandler) UploadCover(c *gin.Context) {
 		return
 	}
 
+	if !media.Valid(absPath) {
+		_ = os.Remove(absPath)
+		c.JSON(400, gin.H{"error": "文件内容与格式不匹配"})
+		return
+	}
 	urlPath := path.Join("/static", "covers", fmt.Sprintf("%d", authorID), date, filename)
 
 	c.JSON(http.StatusOK, gin.H{
-		"url":       buildAbsoluteURL(c, urlPath),
-		"cover_url": buildAbsoluteURL(c, urlPath),
+		"url":       urlPath,
+		"cover_url": urlPath,
 	})
 }
 
@@ -178,17 +203,6 @@ func randHex(n int) (string, error) {
 		return "", fmt.Errorf("rand.Read: %w", err)
 	}
 	return hex.EncodeToString(b), nil
-}
-
-func buildAbsoluteURL(c *gin.Context, p string) string {
-	scheme := "http"
-	if c.Request.TLS != nil {
-		scheme = "https"
-	}
-	if xf := c.GetHeader("X-Forwarded-Proto"); xf != "" {
-		scheme = xf
-	}
-	return fmt.Sprintf("%s://%s%s", scheme, c.Request.Host, p)
 }
 
 func (vh *VideoHandler) DeleteVideo(c *gin.Context) {

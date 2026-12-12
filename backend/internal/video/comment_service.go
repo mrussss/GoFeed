@@ -37,6 +37,9 @@ func (s *CommentService) Publish(ctx context.Context, comment *Comment) error {
 	if comment.VideoID == 0 || comment.AuthorID == 0 {
 		return apierror.Invalid("video_id and author_id are required")
 	}
+	if len([]rune(comment.Content)) > 500 {
+		return apierror.Invalid("评论最多 500 字")
+	}
 	if comment.Content == "" {
 		return apierror.Invalid("content is required")
 	}

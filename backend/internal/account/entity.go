@@ -1,13 +1,16 @@
 package account
 
+import "time"
+
 type Account struct {
-	ID           uint   `gorm:"primaryKey" json:"id"`
-	Username     string `gorm:"unique" json:"username"`
-	Password     string `json:"-"`
-	Token        string `json:"-"`
-	RefreshToken string `json:"-"`
-	AvatarURL    string `gorm:"type:varchar(512)" json:"avatar_url,omitempty"`
-	Bio          string `gorm:"type:varchar(255)" json:"bio,omitempty"`
+	ID               uint       `gorm:"primaryKey" json:"id"`
+	Username         string     `gorm:"unique" json:"username"`
+	Password         string     `json:"-"`
+	Token            string     `json:"-"`
+	RefreshToken     string     `gorm:"type:longtext;index:idx_refresh,length:64" json:"-"`
+	RefreshExpiresAt *time.Time `json:"-"`
+	AvatarURL        string     `gorm:"type:varchar(512)" json:"avatar_url,omitempty"`
+	Bio              string     `gorm:"type:varchar(255)" json:"bio,omitempty"`
 }
 
 type CreateAccountRequest struct {
@@ -40,7 +43,6 @@ type FindByUsernameResponse struct {
 }
 
 type ChangePasswordRequest struct {
-	Username    string `json:"username"`
 	OldPassword string `json:"old_password"`
 	NewPassword string `json:"new_password"`
 }
@@ -58,8 +60,8 @@ type LoginResponse struct {
 }
 
 type UpdateProfileRequest struct {
-	AvatarURL string `json:"avatar_url"`
-	Bio       string `json:"bio"`
+	AvatarURL string  `json:"avatar_url"`
+	Bio       *string `json:"bio"`
 }
 
 type RefreshRequest struct {

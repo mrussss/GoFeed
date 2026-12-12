@@ -79,8 +79,8 @@ func (as *AccountService) Rename(ctx context.Context, accountID uint, newUsernam
 	return token, nil
 }
 
-func (as *AccountService) ChangePassword(ctx context.Context, username, oldPassword, newPassword string) error {
-	account, err := as.FindByUsername(ctx, username)
+func (as *AccountService) ChangePassword(ctx context.Context, id uint, oldPassword, newPassword string) error {
+	account, err := as.FindByID(ctx, id)
 	if err != nil {
 		return err
 	}
@@ -188,14 +188,13 @@ func (as *AccountService) UpdateAvatar(ctx context.Context, accountID uint, avat
 	return as.accountRepository.UpdateAvatar(ctx, accountID, avatarURL)
 }
 
-func (as *AccountService) FindAll(ctx context.Context) ([]*Account, error) {
-	return as.accountRepository.FindAll(ctx)
-}
-
 func (as *AccountService) UpdateProfile(ctx context.Context, accountID uint, req *UpdateProfileRequest) error {
 	updates := map[string]interface{}{}
-	if req.Bio != "" {
-		updates["bio"] = strings.TrimSpace(req.Bio)
+	if req.Bio != nil {
+		updates["bio"] = strings.TrimSpace(*req.Bio)
+		if len([]rune(*req.Bio)) > 255 {
+			return apierror.Invalid("简介最多 255 字")
+		}
 	}
 	if req.AvatarURL != "" {
 		updates["avatar_url"] = strings.TrimSpace(req.AvatarURL)
@@ -207,57 +206,35 @@ func (as *AccountService) UpdateProfile(ctx context.Context, accountID uint, req
 }
 
 func (as *AccountService) RefreshAccessToken(ctx context.Context, refreshToken string) (string, uint, string, error) {
-	if refreshToken == "" {
-		return "", 0, "", errors.New("refresh token is empty")
+	if len(refreshToken) != 64 {
+		return "", 0, "", ErrInvalidCredentials
 	}
+	var id uint64
 	if as.cache != nil {
 		cacheCtx, cancel := context.WithTimeout(ctx, 50*time.Millisecond)
-		defer cancel()
 		b, err := as.cache.GetBytes(cacheCtx, as.cache.Key("refresh:%s", refreshToken))
+		cancel()
 		if err == nil {
-			idStr := string(b)
-			id, parseErr := strconv.ParseUint(idStr, 10, 64)
-			if parseErr == nil {
-				account, err := as.FindByID(ctx, uint(id))
-				if err == nil && account != nil && account.RefreshToken == refreshToken {
-					newToken, err := auth.GenerateToken(account.ID, account.Username)
-					if err != nil {
-						return "", 0, "", err
-					}
-					if err := as.accountRepository.UpdateToken(ctx, account.ID, newToken); err != nil {
-						return "", 0, "", err
-					}
-					if err := as.cache.SetBytes(cacheCtx, as.cache.Key("account:%d", account.ID), []byte(newToken), 24*time.Hour); err != nil {
-						log.Printf("failed to set cache: %v", err)
-					}
-					return newToken, account.ID, account.Username, nil
-				}
-			}
+			id, _ = strconv.ParseUint(string(b), 10, 64)
 		}
 	}
-	accounts, err := as.FindAll(ctx)
+	acc, err := as.accountRepository.Refresh(ctx, uint(id), refreshToken)
 	if err != nil {
 		return "", 0, "", err
 	}
-	for _, acc := range accounts {
-		if acc.RefreshToken == refreshToken {
-			newToken, err := auth.GenerateToken(acc.ID, acc.Username)
-			if err != nil {
-				return "", 0, "", err
-			}
-			if err := as.accountRepository.UpdateToken(ctx, acc.ID, newToken); err != nil {
-				return "", 0, "", err
-			}
-			if as.cache != nil {
-				cacheCtx, cancel := context.WithTimeout(ctx, 50*time.Millisecond)
-				err := as.cache.SetBytes(cacheCtx, as.cache.Key("account:%d", acc.ID), []byte(newToken), 24*time.Hour)
-				cancel()
-				if err != nil {
-					log.Printf("failed to set cache: %v", err)
-				}
-			}
-			return newToken, acc.ID, acc.Username, nil
+	token, err := auth.GenerateToken(acc.ID, acc.Username)
+	if err != nil {
+		return "", 0, "", err
+	}
+	if err = as.accountRepository.UpdateToken(ctx, acc, token); err != nil {
+		return "", 0, "", err
+	}
+	if as.cache != nil {
+		cacheCtx, cancel := context.WithTimeout(ctx, 100*time.Millisecond)
+		defer cancel()
+		if err = as.cache.SetBytes(cacheCtx, as.cache.Key("account:%d", acc.ID), []byte(token), 24*time.Hour); err != nil {
+			log.Printf("刷新会话缓存失败: %v", err)
 		}
 	}
-	return "", 0, "", errors.New("invalid refresh token")
+	return token, acc.ID, acc.Username, nil
 }

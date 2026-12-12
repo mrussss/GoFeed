@@ -50,7 +50,7 @@ func (h *CommentHandler) PublishComment(c *gin.Context) {
 		apierror.Write(c, apierror.ClassifyHTTPStatus(err), err)
 		return
 	}
-	c.JSON(200, gin.H{"message": "comment published successfully"})
+	c.JSON(200, gin.H{"message": "comment published successfully", "comment": comment, "avatar_url": user.AvatarURL})
 }
 
 func (h *CommentHandler) DeleteComment(c *gin.Context) {

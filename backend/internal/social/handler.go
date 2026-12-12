@@ -41,7 +41,8 @@ func (h *SocialHandler) Follow(c *gin.Context) {
 	if err := h.service.Follow(c.Request.Context(), social); err != nil {
 		status := apierror.ClassifyHTTPStatus(err)
 		if errors.Is(err, ErrAlreadyFollowed) {
-			status = http.StatusConflict
+			c.JSON(200, gin.H{"message": "followed"})
+			return
 		}
 		apierror.Write(c, status, err)
 		return
@@ -100,7 +101,11 @@ func (h *SocialHandler) GetAllFollowers(c *gin.Context) {
 	if followers == nil {
 		followers = []*account.Account{}
 	}
-	followerCount, _ := h.service.CountFollowers(c.Request.Context(), vloggerID)
+	followerCount, err := h.service.CountFollowers(c.Request.Context(), vloggerID)
+	if err != nil {
+		apierror.Write(c, 500, err)
+		return
+	}
 	c.JSON(http.StatusOK, GetAllFollowersResponse{Followers: followers, FollowerCount: followerCount})
 }
 
@@ -129,7 +134,11 @@ func (h *SocialHandler) GetAllVloggers(c *gin.Context) {
 	if vloggers == nil {
 		vloggers = []*account.Account{}
 	}
-	vloggerCount, _ := h.service.CountVloggers(c.Request.Context(), followerID)
+	vloggerCount, err := h.service.CountVloggers(c.Request.Context(), followerID)
+	if err != nil {
+		apierror.Write(c, 500, err)
+		return
+	}
 	c.JSON(http.StatusOK, GetAllVloggersResponse{Vloggers: vloggers, VloggerCount: vloggerCount})
 }
 
@@ -139,7 +148,15 @@ func (h *SocialHandler) GetCounts(c *gin.Context) {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": err.Error()})
 		return
 	}
-	followerCount, _ := h.service.CountFollowers(c.Request.Context(), accountID)
-	vloggerCount, _ := h.service.CountVloggers(c.Request.Context(), accountID)
+	followerCount, err := h.service.CountFollowers(c.Request.Context(), accountID)
+	if err != nil {
+		apierror.Write(c, 500, err)
+		return
+	}
+	vloggerCount, err := h.service.CountVloggers(c.Request.Context(), accountID)
+	if err != nil {
+		apierror.Write(c, 500, err)
+		return
+	}
 	c.JSON(http.StatusOK, SocialCounts{FollowerCount: followerCount, VloggerCount: vloggerCount})
 }
