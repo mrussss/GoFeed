@@ -41,3 +41,6 @@ go.work.sum
 # 编辑器和 IDE 配置
 .idea/
 .vscode/
+
+# 演示工具的本地字节码
+tools/demo/__pycache__/
