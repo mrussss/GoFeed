@@ -1,6 +1,6 @@
 # 🛡️ 可靠性与故障处理
 
-[返回文档首页](../README.md) · [系统架构与模块设计](../architecture/README.md) · [Kafka 配置与升级步骤](upgrade.md)
+[本地运行、启动参数与数据恢复](local.md) · [返回文档首页](../README.md) · [系统架构与模块设计](../architecture/README.md) · [Kafka 配置与升级步骤](upgrade.md)
 
 ## 📨 写入与消息投递
 

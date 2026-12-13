@@ -1,6 +1,6 @@
 # 🧩 系统架构与模块设计
 
-[返回文档首页](../README.md)
+[返回文档首页](../README.md) · [发布、点赞与关注流流程图](paths.md)
 
 GoFeed 由 Vue 前端、Go API 和 Go Worker 组成。默认 Compose 同时编排 MySQL、Redis 和单节点 Kafka，`kafka-topics` 在应用启动前初始化 Topic。 [部署配置](../../docker-compose.yml)
 
