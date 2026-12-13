@@ -52,8 +52,7 @@ if __name__ == "__main__":
             [
                 {
                     "name": name,
-                    "bio": ("GoFeed 演示创作者 · " if i != 12 else "GoFeed 演示观众 · ")
-                    + bio,
+                    "bio": bio,
                 }
                 for i, (_, name, bio, _) in enumerate(profiles)
             ],

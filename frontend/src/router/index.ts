@@ -6,12 +6,12 @@ const account = () => import('../views/AccountView.vue')
 const secure = { requiresAuth: true }
 const router = createRouter({
   history: createWebHistory(),
-  scrollBehavior: () => ({ top: 0 }),
+  scrollBehavior: (_to, _from, saved) => saved || { top: 0 },
   routes: [
     { path: '/', component: Home },
     { path: '/feed', redirect: '/' },
     { path: '/following', component: Home, meta: secure },
-    { path: '/video/:id', component: Home },
+    { path: '/video/:id', name: 'video-detail', component: Home },
     { path: '/discover', component: discover },
     { path: '/search', component: discover },
     { path: '/topic/:tag', component: discover },

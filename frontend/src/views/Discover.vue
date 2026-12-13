@@ -4,7 +4,7 @@ import { useRoute } from 'vue-router'
 import { RefreshCw, SearchX } from 'lucide-vue-next'
 import VideoGrid from '../components/VideoGrid.vue'
 import People from '../components/People.vue'
-import { search, topic, asFeed, tags } from '../api/discovery'
+import { search, topic, asFeed, exploreTopics, topicPath } from '../api/discovery'
 import { listLatest, listLikesCount, listByPopularity } from '../api/feed'
 import type { FeedVideoItem, Account, FeedTimeCursor } from '../api/types'
 const route = useRoute(),
@@ -55,15 +55,10 @@ async function load(reset = true) {
       items.value.push(...r.video_list)
       more.value = r.has_more
       time = { latest_time: r.next_time, id_before: r.next_id_before }
-      topics.value = [
-        ...new Set(
-          items.value.flatMap((v) =>
-            tags(v.description)
-              .slice(1, 2)
-              .map((t) => t.slice(1)),
-          ),
-        ),
-      ].slice(0, 8)
+      if (reset)
+        void exploreTopics()
+          .then((names) => (topics.value = names))
+          .catch(() => {})
     } else if (tab.value === 1) {
       const r = await listByPopularity(hot)
       items.value.push(...r.video_list)
@@ -111,13 +106,20 @@ onMounted(() => load())
     </div>
     <p v-else class="muted" style="margin: 8px 0 24px">最近发布 · 最多展示 50 条作品</p>
     <div v-if="topics.length && (searching ? tab === 2 : !tab)" class="chips">
-      <RouterLink v-for="t in topics" :key="t" :to="'/topic/' + encodeURIComponent(t)"
-        ># {{ t }}</RouterLink
-      >
+      <RouterLink v-for="t in topics" :key="t" :to="topicPath(t)"># {{ t }}</RouterLink>
     </div>
     <People v-if="searching && tab === 1" :users="users" />
-    <VideoGrid v-else-if="!searching || !tab" :items="items" :rank="!searching && tab !== 0" />
-    <div class="state" v-if="error">{{ error }}<button class="btn" @click="load()">重试</button></div>
+    <VideoGrid
+      v-else-if="!searching || !tab"
+      :items="items"
+      :more="more"
+      :load-more="() => load(false)"
+      :error="error"
+      :rank="!searching && tab !== 0"
+    />
+    <div class="state" v-if="error">
+      {{ error }}<button class="btn" @click="load()">重试</button>
+    </div>
     <div v-else-if="busy" class="state">加载中…</div>
     <div v-else-if="!count" class="state">
       <SearchX />{{ searching ? '没有匹配结果，试试其他关键词或分类' : '暂无作品'

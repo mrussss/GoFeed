@@ -21,8 +21,7 @@ import { useSocialStore } from '../stores/social'
 import { useToastStore } from '../stores/toast'
 import { findById, logout } from '../api/account'
 import { subscribe, unread } from '../api/notification'
-import { listLatest } from '../api/feed'
-import { tags } from '../api/discovery'
+import { exploreTopics, topicPath } from '../api/discovery'
 import type { Account } from '../api/types'
 import UserAvatar from './UserAvatar.vue'
 const auth = useAuthStore(),
@@ -40,6 +39,7 @@ const links = computed(() => [
   { icon: House, name: '推荐', to: '/' },
   { icon: UsersRound, name: '关注', to: '/following' },
   { icon: Compass, name: '发现', to: '/discover' },
+  { icon: Mail, name: '私信', to: '/messages' },
   { icon: UserRound, name: '我的', to: id.value ? '/u/' + id.value : '/account' },
 ])
 watch(
@@ -70,19 +70,14 @@ watch(
   },
   { immediate: true },
 )
-listLatest({ limit: 15 })
-  .then(
-    (r) =>
-      (topics.value = [...new Set(r.video_list.flatMap((v) => tags(v.description).slice(0, 1)))].slice(
-        0,
-        5,
-      )),
-  )
+exploreTopics()
+  .then((names) => (topics.value = names.slice(0, 5)))
   .catch(() => {})
 subscribe()
 function search() {
-  if (!q.value.trim()) return toast.info('输入作品、创作者或话题')
-  router.push({ path: '/search', query: { q: q.value.trim().replace(/^#/, '') } })
+  const keyword = q.value.trim().replace(/^#+/, '').trim()
+  if (!keyword) return toast.info('输入作品、创作者或话题')
+  router.push({ path: '/search', query: { q: keyword } })
 }
 async function leave() {
   try {
@@ -113,7 +108,7 @@ async function leave() {
     <form class="search row" @submit.prevent="search">
       <input
         v-model="q"
-        maxlength="64"
+        maxlength="101"
         aria-label="全站搜索"
         placeholder="搜索作品、创作者、话题"
       /><button class="icon" aria-label="搜索"><Search /></button>
@@ -144,28 +139,32 @@ async function leave() {
       :key="l.name"
       :to="l.to"
       :title="l.name"
-      :class="{ active: route.path === l.to }"
+      :class="{
+        active:
+          route.path === l.to || (l.to === '/messages' && route.path.startsWith('/messages/')),
+      }"
       ><component :is="l.icon" /><span>{{ l.name }}</span></RouterLink
     >
     <div v-if="topics.length" class="topics">
       <small>探索话题</small
-      ><RouterLink v-for="tag in topics" :key="tag" :to="'/topic/' + encodeURIComponent(tag.slice(1))"
-        ><Hash :size="17" />{{ tag.slice(1) }}</RouterLink
+      ><RouterLink v-for="tag in topics" :key="tag" :to="topicPath(tag)"
+        ><Hash :size="17" />{{ tag }}</RouterLink
       >
     </div>
     <div class="foot">
-      <button @click="help?.showModal()"><Keyboard /> 快捷键</button><small>GoFeed · 演示社区</small>
+      <button @click="help?.showModal()"><Keyboard /> 快捷键</button
+      ><small>GoFeed · 看见生活</small>
     </div>
   </nav>
   <div v-if="menu" class="shade" @click="menu = false"></div>
   <div v-if="menu" class="menu">
-    <b>{{ user?.username }}</b
-    ><RouterLink to="/messages"><Mail /> 私信</RouterLink
-    ><RouterLink to="/settings"><Settings /> 设置</RouterLink
+    <b>{{ user?.username }}</b><RouterLink to="/settings"><Settings /> 设置</RouterLink
     ><button @click="leave"><LogOut /> 退出登录</button>
   </div>
   <dialog ref="help">
-    <button class="icon" style="float: right" aria-label="关闭" @click="help?.close()"><X /></button>
+    <button class="icon" style="float: right" aria-label="关闭" @click="help?.close()">
+      <X />
+    </button>
     <h2>观看快捷键</h2>
     <p>上 / 下方向键　切换作品</p>
     <p>空格键　播放或暂停</p>

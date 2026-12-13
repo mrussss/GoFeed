@@ -1,8 +1,24 @@
 import { postJson } from './client'
 import type { Account, FeedVideoItem, Video } from './types'
-export type Meta = { video_id: number; author: Account; comment_count: number; is_following: boolean }
+export type Meta = {
+  tags: string[] | null
+  video_id: number
+  author: Account
+  comment_count: number
+  is_following: boolean
+}
 export function metadata(video_ids: number[]) {
   return postJson<{ items: Meta[] }>('/video/displayMeta', { video_ids })
+}
+export async function exploreTopics() {
+  const { tags } = await postJson<{ tags: { name: string }[] }>('/search/all', {
+    topics_only: true,
+    limit: 8,
+  })
+  return tags.map((t) => t.name)
+}
+export function topicPath(name: string) {
+  return '/topic/' + encodeURIComponent(name)
 }
 export function search(keyword: string) {
   return postJson<{ users: Account[]; videos: Video[]; tags: { name: string }[] }>('/search/all', {

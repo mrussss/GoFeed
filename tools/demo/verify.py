@@ -6,6 +6,7 @@ from hashlib import sha256
 from pathlib import Path
 
 import requests
+from profiles import profiles
 
 if not __debug__:
     raise RuntimeError("请关闭 Python 优化模式，以保留素材与导入校验")
@@ -15,6 +16,7 @@ state = json.loads((root / "state.json").read_text())
 manifest = json.loads((root / "manifest.json").read_text())
 web = "http://127.0.0.1:5173"
 http = requests.Session()
+http.trust_env = False  # 只验证回环地址，避免环境代理转发本机媒体。
 
 
 def post(path, **data):
@@ -66,9 +68,9 @@ for a in manifest:
     stats["likes"] += item["likes_count"]
     stats["comments"] += post("comment/list", video_id=item["id"])["total"]
     stats["videos"] += 1
-for id in state["accounts"].values():
+for index, id in state["accounts"].items():
     user = post("account/getProfile", account_id=id)
-    assert user["account"]["bio"].startswith("GoFeed 演示")
+    assert user["account"]["bio"] == profiles[int(index)][2]
     assert http.get(web + user["account"]["avatar_url"], timeout=15).ok
     stats["accounts"] += 1
     stats["follows"] += user["vlogger_count"]

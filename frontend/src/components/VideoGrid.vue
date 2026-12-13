@@ -5,7 +5,16 @@ import { metadata, media, removeVideo } from '../api/discovery'
 import type { FeedVideoItem, Account } from '../api/types'
 import { useToastStore } from '../stores/toast'
 import UserAvatar from './UserAvatar.vue'
-const props = defineProps<{ items: FeedVideoItem[]; manage?: boolean; rank?: boolean }>()
+import { registerPlaylist } from '../composables/playlist'
+const props = defineProps<{
+  items: FeedVideoItem[]
+  more?: boolean
+  loadMore?: () => Promise<void>
+  error?: string
+  manage?: boolean
+  rank?: boolean
+}>()
+const videoLink = registerPlaylist(props)
 const emit = defineEmits<{ deleted: [id: number] }>()
 const users = ref<Record<number, Account>>({}),
   broken = ref<Record<number, boolean>>({}),
@@ -43,17 +52,19 @@ async function remove(v: FeedVideoItem) {
   <div :class="rank ? 'ranking' : 'grid'">
     <article v-for="(v, i) in items" :key="v.id">
       <b v-if="rank" class="rank">{{ String(i + 1).padStart(2, '0') }}</b>
-      <RouterLink :to="'/video/' + v.id" class="cover" :aria-label="v.title"
+      <RouterLink :to="videoLink(v.id)" class="cover" :aria-label="v.title"
         ><img
           v-if="!broken[v.id]"
           loading="lazy"
           :src="media(v.cover_url)"
           alt=""
           @error="broken[v.id] = true"
-        /><Film v-else /><span v-if="!rank"><Heart :size="16" />{{ v.likes_count }}</span></RouterLink
+        /><Film v-else /><span v-if="!rank"
+          ><Heart :size="16" />{{ v.likes_count }}</span
+        ></RouterLink
       >
       <section>
-        <RouterLink :to="'/video/' + v.id" class="title">{{ v.title }}</RouterLink>
+        <RouterLink :to="videoLink(v.id)" class="title">{{ v.title }}</RouterLink>
         <RouterLink class="row muted" :to="'/u/' + v.author.id"
           ><UserAvatar :size="24" :user="users[v.id] || v.author" />{{
             users[v.id]?.username || v.author.username

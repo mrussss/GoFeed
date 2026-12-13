@@ -13,6 +13,7 @@ import {
   X,
   Info,
 } from 'lucide-vue-next'
+import { currentPlaylist } from '../composables/playlist'
 import { useVideoFeed } from '../composables/useVideoFeed'
 import { useLikeFollow } from '../composables/useLikeFollow'
 import { useAuthStore } from '../stores/auth'
@@ -20,7 +21,7 @@ import { useSocialStore } from '../stores/social'
 import { useToastStore } from '../stores/toast'
 import { getDetail } from '../api/video'
 import { isLiked } from '../api/like'
-import { metadata, asFeed, media, tags, type Meta } from '../api/discovery'
+import { metadata, asFeed, media, tags, topicPath, type Meta } from '../api/discovery'
 import UserAvatar from '../components/UserAvatar.vue'
 import VideoPlayer from '../components/VideoPlayer.vue'
 import CommentDrawer from '../components/CommentDrawer.vue'
@@ -33,7 +34,10 @@ const { currentState: state, tab, ensureTabLoaded, loadMoreIfNeeded } = useVideo
 const detail = Number(route.params.id),
   following = route.path === '/following'
 tab.value = following ? 'following' : 'recommend'
-const index = ref(0),
+const list = detail ? currentPlaylist() : undefined
+const start = list?.items.findIndex((v) => v.id === detail) ?? -1
+const playlist = start >= 0 ? list : undefined
+const index = ref(Math.max(start, 0)),
   open = ref(false),
   muted = ref(true),
   player = ref<InstanceType<typeof VideoPlayer>>(),
@@ -41,7 +45,9 @@ const index = ref(0),
 const item = computed(() => state.value.items[index.value])
 const meta = ref<Record<number, Meta>>({}),
   counts = ref<Record<number, number>>({})
-const author = computed(() => item.value && (meta.value[item.value.id]?.author || item.value.author))
+const author = computed(
+  () => item.value && (meta.value[item.value.id]?.author || item.value.author),
+)
 type Credit = {
   source_page: string
   source_title: string
@@ -61,6 +67,10 @@ function login() {
 const { toggleLike, protectLike, likeBusy, toggleFollow, followBusy, share } = useLikeFollow(login)
 async function load() {
   if (!route.params.id) return ensureTabLoaded()
+  if (playlist) {
+    state.value.items = playlist.items
+    return
+  }
   if (!Number.isSafeInteger(detail) || detail <= 0) {
     state.value.error = '作品不存在'
     return
@@ -78,41 +88,76 @@ async function load() {
     state.value.loading = false
   }
 }
-watch(
-  () => state.value.items.length,
-  async () => {
-    const account = auth.claims?.account_id
-    const ids = state.value.items
-      .filter((v) => !meta.value[v.id])
-      .slice(-50)
-      .map((v) => v.id)
-    if (!ids.length) return
-    try {
-      const r = await metadata(ids)
-      if (account !== auth.claims?.account_id) return
-      for (const m of r.items) {
-        meta.value[m.video_id] = m
-        social.status[m.author.id] ??= m.is_following
-      }
-    } catch {
-      /* 展示数据失败时仍允许播放 */
+watch([() => state.value.items.length, index], async () => {
+  const account = auth.claims?.account_id
+  if (playlist && item.value && meta.value[item.value.id]) return
+  const ids = state.value.items
+    .slice(Math.max(0, index.value - 10), index.value + 40)
+    .filter((v) => !meta.value[v.id])
+    .map((v) => v.id)
+  if (!ids.length) return
+  try {
+    const r = await metadata(ids)
+    if (account !== auth.claims?.account_id) return
+    for (const m of r.items) {
+      meta.value[m.video_id] = m
+      social.status[m.author.id] ??= m.is_following
     }
-  },
-)
+  } catch {
+    /* 展示数据失败时仍允许播放 */
+  }
+})
+const checkingLike = ref(false)
+watch(item, async (v, _, onCleanup) => {
+  if (!playlist || !v || !auth.isLoggedIn) return
+  let active = true
+  onCleanup(() => {
+    active = false
+  })
+  checkingLike.value = true
+  try {
+    const result = await isLiked(v.id)
+    if (active) {
+      v.is_liked = result.is_liked
+      protectLike(v, true)
+    }
+  } catch {
+    if (active) toast.info('点赞状态加载失败')
+  } finally {
+    if (active) checkingLike.value = false
+  }
+})
+let disposed = false
+let advancing = false
 let locked = 0,
   startY = 0
 async function move(n: number) {
-  if (detail || !item.value || info.value?.open) return
+  if (advancing || (detail && !playlist) || !item.value || info.value?.open) return
   const next = index.value + n
   if (next < 0) return
-  if (next >= state.value.items.length) {
+  if (playlist && next >= playlist.items.length) {
+    if (!playlist.more) return toast.info('已经看到最后一条')
+    advancing = true
+    try {
+      await playlist.loadMore?.()
+    } finally {
+      advancing = false
+    }
+    if (disposed) return
+    if (!playlist.items[next]) return toast.info(playlist.error || '正在加载…')
+  } else if (next >= state.value.items.length) {
     if (!state.value.hasMore) return toast.info('已经看到最后一条')
     await loadMoreIfNeeded(index.value)
     if (!state.value.items[next]) return toast.info(state.value.error || '正在加载…')
   }
   if (document.activeElement instanceof HTMLButtonElement) document.activeElement.blur()
   index.value = next
-  void loadMoreIfNeeded(next)
+  if (playlist)
+    void router.replace({
+      path: '/video/' + item.value!.id,
+      state: { playlist: history.state.playlist },
+    })
+  else void loadMoreIfNeeded(next)
 }
 function wheel(e: WheelEvent) {
   if (Math.abs(e.deltaY) < 13 || Date.now() < locked) return
@@ -130,7 +175,10 @@ function keys(e: KeyboardEvent) {
     info.value?.open
   )
     return
-  if (e.key === 'Escape') open.value = false
+  if (e.key === 'Escape') {
+    if (open.value) open.value = false
+    else if (playlist) router.back()
+  }
   if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
     e.preventDefault()
     void move(e.key === 'ArrowUp' ? -1 : 1)
@@ -149,7 +197,10 @@ onMounted(() => {
     .then((data) => (credits.value = data))
     .catch(() => {})
 })
-onUnmounted(() => window.removeEventListener('keydown', keys))
+onUnmounted(() => {
+  disposed = true
+  window.removeEventListener('keydown', keys)
+})
 </script>
 <template>
   <div v-if="item && author" class="watch">
@@ -160,6 +211,9 @@ onUnmounted(() => window.removeEventListener('keydown', keys))
       @touchend="swipe"
     >
       <div class="film">
+        <button v-if="playlist" class="icon exit" aria-label="返回列表" @click="router.back()">
+          <X />
+        </button>
         <div
           class="blur"
           :style="{ backgroundImage: 'url(' + JSON.stringify(media(item.cover_url)) + ')' }"
@@ -170,7 +224,7 @@ onUnmounted(() => window.removeEventListener('keydown', keys))
           :item="item"
           :muted="muted"
           @sound="muted = !muted"
-          @like="!item.is_liked && toggleLike(item)"
+          @like="!checkingLike && !item.is_liked && toggleLike(item)"
         />
         <div class="caption">
           <div class="row">
@@ -193,10 +247,11 @@ onUnmounted(() => window.removeEventListener('keydown', keys))
           <p>{{ item.description?.replace(/#[\p{L}\p{N}_]+/gu, '').trim() }}</p>
           <div class="row tagrow">
             <RouterLink
-              v-for="t in tags(item.title + ' ' + (item.description || ''))"
+              v-for="t in meta[item.id]?.tags ??
+              tags(item.title + ' ' + (item.description || '')).map((t) => t.slice(1))"
               :key="t"
-              :to="'/topic/' + encodeURIComponent(t.slice(1))"
-              >{{ t }}</RouterLink
+              :to="topicPath(t)"
+              >#{{ t }}</RouterLink
             >
             <button v-if="credit" @click="info?.showModal()"><Info :size="14" />素材来源</button>
           </div>
@@ -205,19 +260,21 @@ onUnmounted(() => window.removeEventListener('keydown', keys))
       <div class="rail">
         <button
           :class="{ liked: item.is_liked }"
-          :disabled="likeBusy[item.id]"
+          :disabled="checkingLike || likeBusy[item.id]"
           :aria-label="item.is_liked ? '取消点赞' : '点赞'"
           @click="toggleLike(item)"
         >
-          <span><Heart :fill="item.is_liked ? 'currentColor' : 'none'" /></span>{{ item.likes_count }}
+          <span><Heart :fill="item.is_liked ? 'currentColor' : 'none'" /></span
+          >{{ item.likes_count }}
         </button>
         <button aria-label="评论" :class="{ selected: open }" @click="open = !open">
-          <span><MessageCircle /></span>{{ counts[item.id] ?? meta[item.id]?.comment_count ?? '评论' }}
+          <span><MessageCircle /></span
+          >{{ counts[item.id] ?? meta[item.id]?.comment_count ?? '评论' }}
         </button>
         <button aria-label="分享" @click="share(item)">
           <span><Forward /></span>分享
         </button>
-        <template v-if="!detail"
+        <template v-if="!detail || playlist"
           ><i /><button aria-label="上一条" :disabled="!index" @click="move(-1)">
             <span><ChevronUp /></span></button
           ><button aria-label="下一条" @click="move(1)">
@@ -240,13 +297,16 @@ onUnmounted(() => window.removeEventListener('keydown', keys))
       @count="counts[item.id] = $event"
     />
     <dialog ref="info">
-      <button class="icon" style="float: right" aria-label="关闭" @click="info?.close()"><X /></button>
+      <button class="icon" style="float: right" aria-label="关闭" @click="info?.close()">
+        <X />
+      </button>
       <div v-if="credit" class="stack">
         <h2>素材来源</h2>
         <a :href="credit.source_page" target="_blank" rel="noopener">{{ credit.source_title }}</a>
         <p>原作者 · {{ credit.original_author }}</p>
-        <a :href="credit.license_url" target="_blank" rel="noopener">{{ credit.license_name }}</a
-        ><small>{{ credit.modifications }}视频和封面沿用原许可。账号与互动为演示数据。</small>
+        <a :href="credit.license_url" target="_blank" rel="noopener">{{
+          credit.license_name
+        }}</a><small>{{ credit.modifications }}视频和封面沿用原许可。站内创作者为虚构角色。</small>
       </div>
     </dialog>
   </div>
@@ -294,6 +354,13 @@ onUnmounted(() => window.removeEventListener('keydown', keys))
   background-size: cover;
   background-position: center;
   filter: blur(45px) brightness(0.39) saturate(0.82);
+}
+.exit {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 5;
+  background: #1119;
 }
 .film:after {
   content: '';

@@ -37,8 +37,8 @@ func main() {
 	svc := account.NewAccountService(account.NewAccountRepository(conn), nil)
 	ctx := context.Background()
 	for _, p := range profiles {
-		if p.Name == "" || !strings.HasPrefix(p.Bio, "GoFeed 演示") {
-			log.Fatal("缺少演示标识")
+		if p.Name == "" || strings.TrimSpace(p.Bio) == "" {
+			log.Fatal("缺少账号名或简介")
 		}
 		a, err := svc.FindByUsername(ctx, p.Name)
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -51,8 +51,16 @@ func main() {
 		if err != nil {
 			log.Fatal(err)
 		}
-		if a.Username != p.Name || a.Bio != p.Bio || bcrypt.CompareHashAndPassword([]byte(a.Password), []byte(password)) != nil {
+		if a.Username != p.Name || bcrypt.CompareHashAndPassword([]byte(a.Password), []byte(password)) != nil {
 			log.Fatalf("同名账号不属于本次导入，停止：%s", p.Name)
+		}
+		if a.Bio != p.Bio {
+			if a.Bio != "GoFeed 演示创作者 · "+p.Bio && a.Bio != "GoFeed 演示观众 · "+p.Bio {
+				log.Fatalf("简介不匹配：%s", p.Name)
+			}
+			if err := conn.Model(a).Where("bio = ?", a.Bio).Update("bio", p.Bio).Error; err != nil {
+				log.Fatal(err)
+			}
 		}
 	}
 }

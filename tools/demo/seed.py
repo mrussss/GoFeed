@@ -63,7 +63,7 @@ def account(i):
 def setup():
     for i, (_, name, _, _) in enumerate(profiles):
         a = post("account/findByUsername", username=name)
-        assert a["bio"].startswith("GoFeed 演示") and a["username"] == name
+        assert a["bio"] == profiles[i][2] and a["username"] == name
         if state["accounts"].setdefault(str(i), a["id"]) != a["id"]:
             raise RuntimeError("账号与导入映射不一致")
         persist()

@@ -9,6 +9,7 @@ import (
 	"github.com/mrussss/GoFeed/backend/internal/apierror"
 	"github.com/mrussss/GoFeed/backend/internal/video"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 // 展示数据独立读取，不向 Feed 候选合并和实体缓存增加查询。
@@ -16,16 +17,17 @@ type discovery struct{ db *gorm.DB }
 
 func (d discovery) search(c *gin.Context) {
 	var in struct {
-		Keyword string
-		Limit   int
+		Keyword    string
+		TopicsOnly bool `json:"topics_only"`
+		Limit      int
 	}
 	if c.ShouldBindJSON(&in) != nil {
 		c.JSON(400, gin.H{"error": "搜索参数错误"})
 		return
 	}
-	keyword := strings.TrimSpace(in.Keyword)
-	if keyword == "" || len([]rune(keyword)) > 64 {
-		c.JSON(400, gin.H{"error": "请输入 1–64 字关键词"})
+	keyword := strings.TrimSpace(strings.TrimLeft(strings.TrimSpace(in.Keyword), "#"))
+	if (!in.TopicsOnly && keyword == "") || len([]rune(keyword)) > 100 {
+		c.JSON(400, gin.H{"error": "请输入 1–100 字关键词"})
 		return
 	}
 	if in.Limit <= 0 {
@@ -36,15 +38,27 @@ func (d discovery) search(c *gin.Context) {
 	var videos []video.Video
 	var users []account.FindByIDResponse
 	var tags []video.Tag
+	// 搜索和探索都只列出有作品的话题，同名精确匹配优先。
+	err := d.db.WithContext(c.Request.Context()).Model(&video.Tag{}).
+		Select("tags.id, tags.name").
+		Joins("JOIN video_tags vt ON vt.tag_id = tags.id JOIN videos v ON v.id = vt.video_id").
+		Where("tags.name LIKE ? ESCAPE '!'", pattern).
+		Group("tags.id, tags.name").
+		Order(clause.OrderBy{Expression: clause.Expr{SQL: "(tags.name = ?) DESC, COUNT(DISTINCT v.id) DESC, tags.id", Vars: []any{keyword}}}).
+		Limit(min(in.Limit, 30)).Find(&tags).Error
+	if err != nil {
+		apierror.Write(c, 500, err)
+		return
+	}
+	if in.TopicsOnly {
+		c.JSON(200, gin.H{"tags": tags})
+		return
+	}
 	if err := db.Where("title LIKE ? ESCAPE '!' OR description LIKE ? ESCAPE '!'", pattern, pattern).Find(&videos).Error; err != nil {
 		apierror.Write(c, 500, err)
 		return
 	}
 	if err := db.Table("accounts").Select("id,username,avatar_url,bio").Where("username LIKE ? ESCAPE '!'", pattern).Find(&users).Error; err != nil {
-		apierror.Write(c, 500, err)
-		return
-	}
-	if err := db.Where("name LIKE ? ESCAPE '!' AND EXISTS (SELECT 1 FROM video_tags vt JOIN videos v ON v.id=vt.video_id WHERE vt.tag_id=tags.id)", pattern).Find(&tags).Error; err != nil {
 		apierror.Write(c, 500, err)
 		return
 	}
@@ -60,6 +74,7 @@ func (d discovery) meta(c *gin.Context) {
 		return
 	}
 	var items []struct {
+		Tags         []string                 `gorm:"-" json:"tags"`
 		VideoID      uint                     `json:"video_id"`
 		Author       account.FindByIDResponse `gorm:"embedded;embeddedPrefix:author_" json:"author"`
 		CommentCount int64                    `json:"comment_count"`
@@ -75,6 +90,21 @@ WHERE v.id IN ?`, in.IDs, c.GetUint("accountID"), in.IDs).Find(&items).Error
 	if err != nil {
 		apierror.Write(c, 500, err)
 		return
+	}
+	var links []struct {
+		VideoID uint
+		Name    string
+	}
+	if err := d.db.WithContext(c.Request.Context()).Raw("SELECT vt.video_id, t.name FROM video_tags vt JOIN tags t ON t.id = vt.tag_id WHERE vt.video_id IN ? ORDER BY vt.id", in.IDs).Scan(&links).Error; err != nil {
+		apierror.Write(c, 500, err)
+		return
+	}
+	names := make(map[uint][]string)
+	for _, link := range links {
+		names[link.VideoID] = append(names[link.VideoID], link.Name)
+	}
+	for i := range items {
+		items[i].Tags = names[items[i].VideoID]
 	}
 	c.JSON(200, gin.H{"items": items})
 }
