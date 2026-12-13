@@ -10,8 +10,7 @@
   <a href="#演示">🎬 实机演示</a> ·
   <a href="#快速启动">🚀 快速启动</a> ·
   <a href="#系统架构">🧩 系统架构</a> ·
-  <a href="#性能实验">📊 性能实验</a> ·
-  <a href="https://github.com/mrussss/GoFeed/actions/workflows/ci.yml"><img align="middle" src="https://github.com/mrussss/GoFeed/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
+  <a href="#性能实验">📊 性能实验</a>
 </p>
 
 <a name="演示"></a>
@@ -169,7 +168,7 @@ bash start.sh
 
 [架构与模块](docs/architecture/README.md) · [工程与可靠性](docs/engineering/README.md) · [API 导览](docs/engineering/api.md) · [实验报告](docs/experiments/README.md) · [原始证据](docs/perf-evidence/README.md)
 
-## ✅ 开发验证
+## ✅ 开发验证 [![CI](https://github.com/mrussss/GoFeed/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/mrussss/GoFeed/actions/workflows/ci.yml)
 
 [CI](.github/workflows/ci.yml) 在 PR 以及推送到 `main`、`master` 时运行。后端检查 Go 格式并执行 `go vet ./...` 和 `go test -race -count=1 ./...`，前端执行 `npm ci` 和 `npm run build`。本地配置默认在 `localhost:6060`（API）和 `localhost:6061`（Worker）提供 pprof。
 
@@ -180,11 +179,3 @@ CI 未运行完整 Compose 集成测试或 k6 压测。[本地验证与故障排
 - 默认 Kafka 只有一个 Broker，媒体保存在本地目录或 Docker 卷，跨主机部署需另行安排容灾与共享存储。
 - 视频投影和点赞异步完成。`202` 表示 Kafka 已确认接收，短时间内列表和计数可能尚未更新。
 - 性能结果来自指定版本的单机对照实验，线上容量需按实际数据分布和资源重新验证。
-
-<a name="授权"></a>
-
-### 上游与许可证
-
-上游项目为 [LeoninCS/feedsystem_video_go](https://github.com/LeoninCS/feedsystem_video_go)。[核查版本](https://github.com/LeoninCS/feedsystem_video_go/tree/7c1c27d179bf22246931d249267a57df8b5cca4b)未注明代码许可证，本仓库也未另行声明整体许可。复用或分发前请向相应权利人确认授权。
-
-视频与封面遵循[各自的许可与署名要求](tools/demo/credits.md)。站内创作者为虚构角色。
